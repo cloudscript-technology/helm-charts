@@ -2,8 +2,8 @@ apiVersion: v2
 name: opsscript-agent
 description: The OpsScript Kubernetes Agent runs inside the client's Kubernetes cluster, collects data from configured integrations (Elasticsearch, Kubernetes, Alertmanager webhooks) and ships it to the OpsScript platform, where alerts and tickets are created automatically.
 type: application
-version: 1.2.2
-appVersion: "v1.1.2"
+version: 1.2.3
+appVersion: "v1.1.3"
 kubeVersion: ">= 1.27.0-0"
 home: https://opsscript.io
 icon: https://charts.cloudscript.com.br/helm-charts/opsscript-agent/logo.png
@@ -23,14 +23,12 @@ maintainers:
 dependencies: []
 annotations:
   artifacthub.io/changes: |
-    - kind: added
-      description: "appVersion v1.1.2: integração Elasticsearch aceita CA customizada (PEM) e opção de ignorar a verificação TLS, para clusters com certificado autoassinado (ex.: ECK); configurado no OpsScript, sem mudança de values"
     - kind: security
-      description: "appVersion v1.1.2: rebuild com Go 1.26.10, echo v4.16.1 e golang.org/x/net v0.60.0 (corrige GHSA-cxf3-9h37-7rr8 e CVEs HIGH de stdlib/x/net)"
+      description: "appVersion v1.1.3: rebuild com Go 1.27.5 e golang.org/x/net v0.62.0 (corrige CVE-2026-78661, DoS via HTML forjado em x/net/html)"
   artifacthub.io/containsSecurityUpdates: "true"
   artifacthub.io/images: |
     - name: opsscript-agent
-      image: public.ecr.aws/a3g9d1z6/opsscript-agent:v1.1.2
+      image: public.ecr.aws/a3g9d1z6/opsscript-agent:v1.1.3
   artifacthub.io/displayName: "OpsScript Kubernetes Agent"
   artifacthub.io/license: "Apache-2.0"
   artifacthub.io/provider: "Cloudscript"
@@ -39,4 +37,4 @@ annotations:
       url: https://opsscript.io
     - name: Source
       url: https://github.com/cloudscript-technology/helm-charts
-  artifacthub.io/valuesSchema: "https://charts.cloudscript.com.br/helm-charts/opsscript-agent/1.2.2/values.schema.json"
+  artifacthub.io/valuesSchema: "https://charts.cloudscript.com.br/helm-charts/opsscript-agent/1.2.3/values.schema.json"
