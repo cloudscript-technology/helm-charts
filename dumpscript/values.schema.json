@@ -53,6 +53,40 @@
                 },
                 "notifications": {
                     "$ref": "#/$defs/helm-values.notifications"
+                },
+                "job": {
+                    "$ref": "#/$defs/helm-values.job"
+                },
+                "allowInlineCredentials": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Allow credentials written in values (they end up in the CronJob spec)"
+                },
+                "workDirSizeLimit": {
+                    "type": [
+                        "string",
+                        "null"
+                    ],
+                    "default": "5Gi",
+                    "description": "sizeLimit of the default /dumpscript emptyDir"
+                },
+                "networkPolicy": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "description": "Egress NetworkPolicy for the backup pods",
+                    "properties": {
+                        "enabled": {
+                            "type": "boolean",
+                            "default": false
+                        },
+                        "egress": {
+                            "type": "array",
+                            "default": [],
+                            "items": {
+                                "type": "object"
+                            }
+                        }
+                    }
                 }
             }
         },
@@ -105,6 +139,9 @@
                     },
                     "failureHistoryLimit": {
                         "$ref": "#/$defs/helm-values.databases.failureHistoryLimit"
+                    },
+                    "job": {
+                        "$ref": "#/$defs/helm-values.job"
                     }
                 }
             }
@@ -186,7 +223,7 @@
         "helm-values.serviceAccount.automount": {
             "type": "boolean",
             "description": "Automount the service account token",
-            "default": true
+            "default": false
         },
         "helm-values.serviceAccount.annotations": {
             "type": "object",
@@ -216,17 +253,39 @@
         "helm-values.podSecurityContext": {
             "type": "object",
             "description": "Security context for the pod",
-            "default": {}
+            "default": {
+                "runAsNonRoot": true,
+                "runAsUser": 65532,
+                "runAsGroup": 65532,
+                "fsGroup": 65532,
+                "fsGroupChangePolicy": "OnRootMismatch",
+                "seccompProfile": {
+                    "type": "RuntimeDefault"
+                }
+            }
         },
         "helm-values.securityContext": {
             "type": "object",
             "description": "Security context for the container",
-            "default": {}
+            "default": {
+                "allowPrivilegeEscalation": false,
+                "readOnlyRootFilesystem": true,
+                "capabilities": {
+                    "drop": [
+                        "ALL"
+                    ]
+                }
+            }
         },
         "helm-values.resources": {
             "type": "object",
             "description": "Resource requests and limits for the container",
-            "default": {}
+            "default": {
+                "requests": {
+                    "cpu": "50m",
+                    "memory": "128Mi"
+                }
+            }
         },
         "helm-values.nodeSelector": {
             "type": "object",
@@ -255,11 +314,19 @@
             "default": [],
             "items": {
                 "type": "object",
-                "required": ["name"],
+                "required": [
+                    "name"
+                ],
                 "properties": {
-                    "name": { "type": "string" },
-                    "value": { "type": "string" },
-                    "valueFrom": { "type": "object" }
+                    "name": {
+                        "type": "string"
+                    },
+                    "value": {
+                        "type": "string"
+                    },
+                    "valueFrom": {
+                        "type": "object"
+                    }
                 }
             }
         },
@@ -329,6 +396,22 @@
                 "secretName": {
                     "type": "string",
                     "description": "Name of the secret containing the connection information"
+                },
+                "tlsMode": {
+                    "type": "string",
+                    "enum": [
+                        "",
+                        "disable",
+                        "prefer",
+                        "require",
+                        "verify-ca",
+                        "verify-full"
+                    ],
+                    "description": "TLS to the database (DB_TLS_MODE)"
+                },
+                "tlsCaFile": {
+                    "type": "string",
+                    "description": "Path of a mounted CA bundle (DB_TLS_CA_FILE)"
                 }
             }
         },
@@ -340,7 +423,10 @@
                 "backend": {
                     "type": "string",
                     "description": "Storage backend: 's3' (default) or 'azure'",
-                    "enum": ["s3", "azure"],
+                    "enum": [
+                        "s3",
+                        "azure"
+                    ],
                     "default": "s3"
                 },
                 "region": {
@@ -400,6 +486,19 @@
                             "default": ""
                         }
                     }
+                },
+                "sse": {
+                    "type": "string",
+                    "enum": [
+                        "",
+                        "AES256",
+                        "aws:kms"
+                    ],
+                    "description": "S3 server-side encryption (S3_SSE)"
+                },
+                "kmsKeyId": {
+                    "type": "string",
+                    "description": "KMS key for sse=aws:kms (S3_SSE_KMS_KEY_ID)"
                 }
             }
         },
@@ -528,6 +627,33 @@
                     "description": "Notify on success",
                     "default": false
                 }
+            }
+        },
+        "helm-values.job": {
+            "type": "object",
+            "description": "Job limits",
+            "additionalProperties": false,
+            "properties": {
+                "activeDeadlineSeconds": {
+                    "type": [
+                        "integer",
+                        "null"
+                    ],
+                    "minimum": 0,
+                    "description": "Kill a backup that runs longer than this"
+                },
+                "startingDeadlineSeconds": {
+                    "type": [
+                        "integer",
+                        "null"
+                    ],
+                    "minimum": 0,
+                    "description": "Skip a run that could not start within this window"
+                }
+            },
+            "default": {
+                "activeDeadlineSeconds": 28800,
+                "startingDeadlineSeconds": 3600
             }
         }
     }
