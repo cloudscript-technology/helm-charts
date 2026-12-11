@@ -24,11 +24,10 @@ databases:
     # image:
       # repository: ghcr.io/cloudscript-technology/dumpscript
       # pullPolicy: IfNotPresent
-      # tag: "xyz-alpine-3.21"         # PostgreSQL 15, 16, 17
-      # tag: "xyz-alpine-edge"         # PostgreSQL 16, 17, 18 (required for 18)
-    # Version of the PostgreSQL client (13, 14, 15, 16, 17, 18)
-    # Use alpine-edge image tag for PostgreSQL 18
-    # This version should match your PostgreSQL server version to avoid compatibility issues
+      # tag: "vX.Y.Z-alpine-3-25"      # PostgreSQL clients 17, 18, 19 (default variant)
+      # tag: "vX.Y.Z-alpine-3-23"      # PostgreSQL clients 16, 17, 18
+    # PostgreSQL server major. The image uses that client, or the oldest newer client of the
+    # variant (a newer pg_dump reads older servers). Clients are bundled in the image.
     version: "18"
     # Backup periodicity: daily, weekly, monthly, yearly
     periodicity:
@@ -37,10 +36,10 @@ databases:
       schedule: "0 1 * * *"  # Every day at 1am
     - type: weekly
       retentionDays: 30
-      schedule: "0 2 * * *"  # Every day at 2am
+      schedule: "0 2 * * 0"  # Every Sunday at 2am
     - type: monthly
       retentionDays: 365
-      schedule: "0 3 * * *"  # Every day at 3am
+      schedule: "0 3 1 * *"  # Day 1 of every month at 3am
     # Database connection information
     connectionInfo:
       # Database host (if secretName is not provided)
@@ -55,6 +54,11 @@ databases:
       port: 5432
       # Name of the secret containing the connection information for the database
       secretName: ""
+      # TLS to the database (image >= the release with DB_TLS_MODE): disable | prefer | require |
+      # verify-ca | verify-full. Empty = image default (prefer). For verify-*, mount the CA with
+      # extraVolumes/extraVolumeMounts and set tlsCaFile to its path.
+      tlsMode: ""
+      tlsCaFile: ""
     objectStorage:
       # Storage backend: "s3" (default) or "azure"
       backend: "s3"
@@ -65,8 +69,13 @@ databases:
       bucket: ""
       # Prefix for the database dump in the S3 bucket
       bucketPrefix: ""
-      # Name of the Kubernetes secret containing the S3 credentials (keys: accessKeyId, secretAccessKey)
+      # Name of the Kubernetes secret containing the S3 credentials (keys: accessKeyId, secretAccessKey).
+      # Leave empty to use the default AWS chain (IRSA / EKS Pod Identity) of the service account.
       secretName: ""
+      # Server-side encryption of the uploads: "" (bucket default), "AES256" or "aws:kms"
+      sse: ""
+      # KMS key ARN/ID when sse is aws:kms (needs kms:GenerateDataKey/kms:Decrypt)
+      kmsKeyId: ""
       # Custom S3 endpoint URL for S3-compatible storage (e.g. MinIO, DigitalOcean Spaces)
       # Example: https://minio.example.com:9000
       endpointUrl: ""
@@ -86,6 +95,9 @@ databases:
       #   secretName: ""
     # Extra arguments for the database dump (e.g. --encoding=utf8, --no-owner)
     extraArgs: ""
+    # Per-database overrides of `job` (activeDeadlineSeconds, startingDeadlineSeconds)
+    # job:
+    #   activeDeadlineSeconds: 43200
     # Extra environment variables for the backup container (Kubernetes EnvVar objects)
     # e.g. S3_STORAGE_CLASS, STORAGE_CHUNK_SIZE, CLICKHOUSE_* (see the ClickHouse example below)
     extraEnv: []
@@ -116,10 +128,8 @@ databases:
     failureHistoryLimit: 1
   # Example: Azure Blob Storage backend with MySQL
   - type: mysql
-    # Version of the MySQL/MariaDB client (8.0, 10.11, 11.4)
-    # - Use "8.0" for MySQL 8.0
-    # - Use "10.11" for MariaDB 10.11 (default)
-    # - Use "11.4" for MariaDB 11.4
+    # MySQL/MariaDB server version (informational: the image bundles the MariaDB client,
+    # which backs up MySQL 5.7/8.0 and MariaDB servers)
     version: "10.11"
     # Backup periodicity: daily, weekly, monthly, yearly
     periodicity:
@@ -128,10 +138,10 @@ databases:
       schedule: "0 1 * * *"  # Every day at 1am
     - type: weekly
       retentionDays: 30
-      schedule: "0 2 * * *"  # Every day at 2am
+      schedule: "0 2 * * 0"  # Every Sunday at 2am
     - type: monthly
       retentionDays: 365
-      schedule: "0 3 * * *"  # Every day at 3am
+      schedule: "0 3 1 * *"  # Day 1 of every month at 3am
     # Database connection information
     connectionInfo:
       # Database host (if secretName is not provided)
@@ -219,6 +229,39 @@ databases:
   #   successHistoryLimit: 1
   #   failureHistoryLimit: 1
 
+# Job limits applied to every CronJob (override per database with `databases[].job`)
+job:
+  # Kill a backup that runs longer than this (a hung dump would otherwise block the next runs,
+  # since concurrencyPolicy is Forbid). Keep it above CLICKHOUSE_BACKUP_TIMEOUT for ClickHouse.
+  activeDeadlineSeconds: 28800
+  # Skip a run that could not start within this window instead of starting it late
+  startingDeadlineSeconds: 3600
+
+# Credentials written in values (connectionInfo.password, azure.storageKey/sasToken, slack.webhookUrl)
+# end up in the CronJob spec, readable by anyone who can read CronJobs and stored in the GitOps repo.
+# The chart refuses them unless this is true: use secretName / webhookUrlFromSecret instead.
+allowInlineCredentials: false
+
+# Optional egress lockdown for the backup pods (requires a CNI that enforces NetworkPolicy).
+# DNS to kube-dns is always allowed (with NodeLocal DNSCache also allow its link-local IP, e.g.
+# 169.254.20.10/32 port 53); add the database, the object storage and Slack in `egress`.
+networkPolicy:
+  enabled: false
+  egress: []
+  # egress:
+  #   - to:
+  #       - podSelector:
+  #           matchLabels:
+  #             app.kubernetes.io/name: postgresql
+  #     ports:
+  #       - port: 5432
+  #   - to:
+  #       - ipBlock:
+  #           cidr: 0.0.0.0/0
+  #           except: [169.254.169.254/32]
+  #     ports:
+  #       - port: 443
+
 notifications:
   slack:
     # Enable Slack notifications
@@ -240,8 +283,9 @@ notifications:
 serviceAccount:
   # Create a service account
   create: true
-  # Automount service account token
-  automount: true
+  # Automount the Kubernetes API token. The job never calls the API; IRSA / EKS Pod Identity /
+  # GKE Workload Identity inject their own token and keep working with this off.
+  automount: false
   # Annotations for the service account
   annotations: {}
   # Name of the service account
@@ -255,31 +299,36 @@ podAnnotations: {}
 # Labels for the pod
 podLabels: {}
 
-# Security context for the pod
-podSecurityContext: {}
-  # fsGroup: 2000
+# Security context for the pod (the image runs as the non-root user 65532)
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  # Makes volumes mounted at /dumpscript (e.g. an ephemeral PVC) writable by the job
+  fsGroup: 65532
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
 
-# Security context for the container
-securityContext: {}
-  # capabilities:
-  #   drop:
-  #   - ALL
-  # readOnlyRootFilesystem: true
-  # runAsNonRoot: true
-  # runAsUser: 1000
+# Security context for the container. readOnlyRootFilesystem works because the chart mounts
+# emptyDirs at /tmp and /dumpscript (unless extraVolumeMounts already mounts /dumpscript).
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
 
-# Resource requests and limits for the container
-resources: {}
-  # We usually recommend not to specify default resources and to leave this as a conscious
-  # choice for the user. This also increases chances charts run on environments with little
-  # resources, such as Minikube. If you do want to specify resources, uncomment the following
-  # lines, adjust them as necessary, and remove the curly braces after 'resources:'.
-  # limits:
-  #   cpu: 100m
-  #   memory: 128Mi
-  # requests:
-  #   cpu: 100m
-  #   memory: 128Mi
+# Size of the default /dumpscript emptyDir (the dump is written there before the upload).
+# For large databases mount an ephemeral PVC at /dumpscript with extraVolumes/extraVolumeMounts.
+workDirSizeLimit: 5Gi
+
+# Resource requests and limits for the container. No CPU/memory limit by default: dump memory
+# depends on the database; size it from the job's real usage.
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
 
 # Node selector for the pod
 nodeSelector: {}

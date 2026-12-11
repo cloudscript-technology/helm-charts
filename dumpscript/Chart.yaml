@@ -2,8 +2,8 @@ apiVersion: v2
 name: dumpscript
 description: The DumpScript is a unified system for backup and restore of MySQL, PostgreSQL, MongoDB and ClickHouse databases to S3-compatible storage and Azure Blob Storage.
 type: application
-version: 1.11.0
-appVersion: "v0.0.45-alpine-edge"
+version: 2.0.0
+appVersion: "v0.0.48-alpine-3-25"
 kubeVersion: ">= 1.27.0-0"
 home: https://cloudscript.com.br
 icon: https://charts.cloudscript.com.br/helm-charts/dumpscript/cloudscript-logo.png
@@ -29,16 +29,22 @@ maintainers:
 dependencies: []
 annotations:
   artifacthub.io/changes: |
+    - kind: changed
+      description: "BREAKING: image v0.0.48-alpine-3-25 (non-root uid 65532, database clients bundled, no runtime apk, no AWS CLI; IRSA via the default AWS chain). Variants alpine-3-25 (PostgreSQL 17/18/19) and alpine-3-23 (16/17/18)"
+    - kind: security
+      description: "Secure defaults: runAsNonRoot 65532 + fsGroup, readOnlyRootFilesystem with emptyDirs at /tmp and /dumpscript, drop ALL, no privilege escalation, seccomp RuntimeDefault, automountServiceAccountToken false"
+    - kind: security
+      description: "BREAKING: inline credentials (connectionInfo.password, azure storageKey/sasToken, slack.webhookUrl) are refused unless allowInlineCredentials=true"
+    - kind: added
+      description: "job.activeDeadlineSeconds / startingDeadlineSeconds (global and per database), optional egress NetworkPolicy, connectionInfo.tlsMode/tlsCaFile, objectStorage.sse/kmsKeyId, ClickHouse incremental retention check, default resource requests"
     - kind: fixed
-      description: "ClickHouse: `CLICKHOUSE_CLUSTER` (via `extraEnv`) polls `system.backups` on every replica via `clusterAllReplicas()`, so a load-balanced `DB_HOST` no longer fails with \"Lost track\" while the backup succeeds on another replica (needs `GRANT REMOTE ON *.*`), image v0.0.45"
-  artifacthub.io/containsSecurityUpdates: "false"
+      description: "Example weekly/monthly schedules ran every day"
+  artifacthub.io/containsSecurityUpdates: "true"
   artifacthub.io/images: |
-    - name: dumpscript alpine3.21
-      image: ghcr.io/cloudscript-technology/dumpscript:v0.0.45-alpine-3-21
-    - name: dumpscript alpine3.20
-      image: ghcr.io/cloudscript-technology/dumpscript:v0.0.45-alpine-3-20
-    - name: dumpscript alpine-edge (PostgreSQL 18)
-      image: ghcr.io/cloudscript-technology/dumpscript:v0.0.45-alpine-edge
+    - name: dumpscript alpine3.25 (PostgreSQL 17, 18, 19)
+      image: ghcr.io/cloudscript-technology/dumpscript:v0.0.48-alpine-3-25
+    - name: dumpscript alpine3.23 (PostgreSQL 16, 17, 18)
+      image: ghcr.io/cloudscript-technology/dumpscript:v0.0.48-alpine-3-23
   artifacthub.io/displayName: "Dump Script"
   artifacthub.io/license: "MIT"
   artifacthub.io/provider: "Cloudscript"
@@ -47,4 +53,4 @@ annotations:
       url: https://cloudscript.com.br
     - name: Source
       url: https://github.com/cloudscript-technology/helm-charts
-  artifacthub.io/valuesSchema: "https://charts.cloudscript.com.br/dumpscript/1.11.0/values-schema.json"
+  artifacthub.io/valuesSchema: "https://charts.cloudscript.com.br/dumpscript/2.0.0/values-schema.json"
