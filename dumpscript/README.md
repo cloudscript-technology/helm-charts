@@ -138,7 +138,9 @@ databases:
 notifications:
   slack:
     enabled: true
-    webhookUrl: "https://hooks.slack.com/services/YOUR/SLACK/WEBHOOK"
+    webhookUrlFromSecret:
+      name: dumpscript-slack-webhook
+      key: webhook_url
     channel: "#backups"
     username: "Dumpscript Bot"
     notifyOnSuccess: false
@@ -146,7 +148,7 @@ notifications:
 # Service Account configuration
 serviceAccount:
   create: true
-  automount: true
+  automount: false   # IRSA / Pod Identity / Workload Identity keep working
   annotations:
     eks.amazonaws.com/role-arn: "arn:aws:iam::123456789012:role/BackupRole"
   name: ""
@@ -156,18 +158,19 @@ serviceAccount:
 podAnnotations: {}
 podLabels: {}
 
-# Security context
-podSecurityContext: {}
-securityContext: {}
+# Security context: the defaults (non-root 65532, read-only root filesystem, drop ALL,
+# seccomp RuntimeDefault) need no change; override only to relax them.
 
 # Pod resources and configuration
 resources:
-  limits:
-    cpu: 500m
-    memory: 512Mi
   requests:
-    cpu: 100m
+    cpu: 50m
     memory: 128Mi
+
+# Job limits (also per database: databases[].job)
+job:
+  activeDeadlineSeconds: 28800
+  startingDeadlineSeconds: 3600
 
 # Network and scheduling configuration
 nodeSelector: {}
@@ -275,33 +278,51 @@ Restore is manual (any replica): `RESTORE DATABASE <db> [AS <new>] FROM S3('<url
 From an incremental archive add `SETTINGS use_same_s3_credentials_for_base_backup = 1` (the server reads
 the base recorded in the archive with the same key).
 
+## Security defaults (chart 2.x)
+
+| Setting | Default | Notes |
+|---------|---------|-------|
+| `podSecurityContext` | non-root `65532`, `fsGroup: 65532`, seccomp `RuntimeDefault` | requires the 2.x image (older images run as root and install clients at runtime) |
+| `securityContext` | `readOnlyRootFilesystem`, drop `ALL`, no privilege escalation | emptyDirs at `/tmp` and `/dumpscript` (`workDirSizeLimit`); an `extraVolumeMounts` entry at `/dumpscript` replaces the default one |
+| `serviceAccount.automount` | `false` | the job never calls the Kubernetes API |
+| `allowInlineCredentials` | `false` | `connectionInfo.password`, Azure `storageKey`/`sasToken` and `slack.webhookUrl` in values fail the render: use `secretName` / `webhookUrlFromSecret` |
+| `job.activeDeadlineSeconds` | `28800` | a hung dump no longer blocks the next runs (`concurrencyPolicy: Forbid`) |
+| `networkPolicy.enabled` | `false` | egress lockdown: DNS allowed, add the database, storage and Slack in `networkPolicy.egress` |
+| `connectionInfo.tlsMode` / `tlsCaFile` | image default (`prefer`) | `verify-full` + CA whenever the server supports TLS |
+| `objectStorage.sse` / `kmsKeyId` | bucket default | `AES256` or `aws:kms` |
+
+Bucket side (outside the chart): versioning + Object Lock and a job identity without `s3:DeleteObject`
+(retention via lifecycle) keep a compromised job from erasing the backup history.
+
+### Upgrading from 1.x
+1. Move inline credentials to Secrets, or set `allowInlineCredentials: true` temporarily.
+2. Remove `image.tag` / `databases[].image.tag` pins to `*-alpine-3-20`, `*-alpine-3-21` or `*-alpine-edge`
+   (those images run as root and fail with the new security context), or set the 2.x variant tags.
+3. A PVC mounted at `/dumpscript` keeps working: `fsGroup: 65532` makes it writable.
+4. ClickHouse with `CLICKHOUSE_BASE_BACKUP_PERIODICITY`: the base retention must be >= every incremental
+   retention, otherwise the render fails.
+
 ## Database Version Support
 
+### Image variants
+All clients are **bundled in the image** (no runtime install): pick the variant by the PostgreSQL server.
+
+| Tag | PostgreSQL clients | MariaDB client | MongoDB tools |
+|-----|--------------------|----------------|---------------|
+| `vX.Y.Z-alpine-3-25` (default) | 17, 18, 19 | 11.8 | 100.14 |
+| `vX.Y.Z-alpine-3-23` | 16, 17, 18 | 11.4 | 100.13 |
+
 ### PostgreSQL Versions
-- **14**: PostgreSQL 14.x
-- **15**: PostgreSQL 15.x
-- **16**: PostgreSQL 16.x (default)
-- **17**: PostgreSQL 17.x
-- **18**: PostgreSQL 18.x
-
-**Version Availability by Alpine Base Image:**
-- **Alpine 3.20**: PostgreSQL versions `14`, `15`, `16`
-- **Alpine 3.21**: PostgreSQL versions `15`, `16`, `17`
-- **Alpine edge** (pinned digest): PostgreSQL versions `16`, `17`, `18`
-
-> **Note**: To use PostgreSQL 18, set `image.tag` to a `*-alpine-edge` tag (e.g. `v0.0.39-alpine-edge`). The client version should match your PostgreSQL server version to avoid compatibility issues.
+`version` is the server major. The job uses that client, or the oldest **newer** client of the variant
+(a newer `pg_dump` reads older servers, with a warning in the log). A server newer than every client of
+the variant fails: move to a newer variant.
 
 ### MySQL/MariaDB Versions
-- **5.7**: MySQL 5.7
-- **8.0**: MySQL 8.0
-- **10.11**: MariaDB 10.11 (default)
-- **11.4**: MariaDB 11.4
-
-**Important**: The client version should match your database server version to avoid compatibility issues.
+The image ships the MariaDB client (`mysqldump`/`mysql` link to `mariadb-dump`/`mariadb`), which backs up
+MySQL 5.7/8.0 and MariaDB servers. `version` is informational.
 
 ### MongoDB Tools
-- MongoDB backups use `mongodump`/`mongorestore` from MongoDB Database Tools.
-- Tools are installed at runtime (no version pinning).
+- MongoDB backups use `mongodump`/`mongorestore` from the MongoDB Database Tools of the variant.
 
 ### ClickHouse
 - No client: native `BACKUP` executed by the server over HTTP. Server must be **>= 24.3**.
@@ -746,7 +767,9 @@ databases:
 notifications:
   slack:
     enabled: true
-    webhookUrl: "https://hooks.slack.com/services/YOUR/SLACK/WEBHOOK"
+    webhookUrlFromSecret:
+      name: dumpscript-slack-webhook
+      key: webhook_url
     channel: "#backups"
     username: "Dumpscript Bot"
     notifyOnSuccess: false

@@ -1,4 +1,8 @@
+{{- include "dumpscript.validate" . }}
 {{- range $dbIndex, $database := .Values.databases }}
+{{- $job := merge (deepCopy ($database.job | default dict)) $.Values.job }}
+{{- $customWorkDir := false }}
+{{- range $database.extraVolumeMounts }}{{- if eq (trimSuffix "/" .mountPath) "/dumpscript" }}{{- $customWorkDir = true }}{{- end }}{{- end }}
 {{- if $database.periodicity }}
 {{- range $periodIndex, $period := $database.periodicity }}
 {{- if $period.schedule }}
@@ -21,9 +25,15 @@ spec:
   successfulJobsHistoryLimit: {{ $database.successHistoryLimit }}
   failedJobsHistoryLimit: {{ $database.failureHistoryLimit }}
   concurrencyPolicy: Forbid
+  {{- with $job.startingDeadlineSeconds }}
+  startingDeadlineSeconds: {{ . }}
+  {{- end }}
   jobTemplate:
     spec:
       backoffLimit: 0
+      {{- with $job.activeDeadlineSeconds }}
+      activeDeadlineSeconds: {{ . }}
+      {{- end }}
       template:
         metadata:
           {{- with $.Values.podAnnotations }}
@@ -48,6 +58,7 @@ spec:
             {{- toYaml . | nindent 12 }}
           {{- end }}
           serviceAccountName: {{ include "dumpscript.serviceAccountName" $ }}
+          automountServiceAccountToken: {{ $.Values.serviceAccount.automount }}
           securityContext:
             {{- toYaml $.Values.podSecurityContext | nindent 12 }}
           restartPolicy: Never
@@ -182,12 +193,28 @@ spec:
             - name: AWS_S3_ENDPOINT_URL
               value: {{ $database.objectStorage.endpointUrl | quote }}
             {{- end }}
+            {{- with $database.objectStorage.sse }}
+            - name: S3_SSE
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $database.objectStorage.kmsKeyId }}
+            - name: S3_SSE_KMS_KEY_ID
+              value: {{ . | quote }}
+            {{- end }}
             {{- end }}
             - name: PERIODICITY
               value: {{ $period.type | quote }}
             {{- if $period.retentionDays }}
             - name: RETENTION_DAYS
               value: {{ $period.retentionDays | quote }}
+            {{- end }}
+            {{- with $database.connectionInfo.tlsMode }}
+            - name: DB_TLS_MODE
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $database.connectionInfo.tlsCaFile }}
+            - name: DB_TLS_CA_FILE
+              value: {{ . | quote }}
             {{- end }}
             {{- if $database.extraArgs }}
             - name: DUMP_OPTIONS
@@ -216,13 +243,29 @@ spec:
             {{- end }}
             resources:
               {{- toYaml $.Values.resources | nindent 14 }}
-            {{- with $database.extraVolumeMounts }}
             volumeMounts:
-              {{- toYaml . | nindent 12 }}
+            - name: tmp
+              mountPath: /tmp
+            {{- if not $customWorkDir }}
+            - name: workdir
+              mountPath: /dumpscript
             {{- end }}
-          {{- with $database.extraVolumes }}
+            {{- with $database.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
           volumes:
-            {{- toYaml . | nindent 10 }}
+          - name: tmp
+            emptyDir:
+              sizeLimit: 256Mi
+          {{- if not $customWorkDir }}
+          - name: workdir
+            emptyDir:
+              {{- with $.Values.workDirSizeLimit }}
+              sizeLimit: {{ . }}
+              {{- end }}
+          {{- end }}
+          {{- with $database.extraVolumes }}
+          {{- toYaml . | nindent 10 }}
           {{- end }}
           {{- with $.Values.nodeSelector }}
           nodeSelector:
