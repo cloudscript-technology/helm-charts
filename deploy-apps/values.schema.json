@@ -114,6 +114,12 @@
           "priorityClassName": {
             "type": "string"
           },
+          "hostAliases": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
           "topologySpreadConstraints": {
             "type": "array",
             "items": {
