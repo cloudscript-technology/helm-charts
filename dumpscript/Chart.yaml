@@ -2,11 +2,11 @@ apiVersion: v2
 name: dumpscript
 description: The DumpScript is a unified system for backup and restore of MySQL, PostgreSQL, MongoDB and ClickHouse databases to S3-compatible storage and Azure Blob Storage.
 type: application
-version: 2.0.0
+version: 2.0.1
 appVersion: "v0.0.48-alpine-3-25"
 kubeVersion: ">= 1.27.0-0"
 home: https://cloudscript.com.br
-icon: https://charts.cloudscript.com.br/helm-charts/dumpscript/cloudscript-logo.png
+icon: https://charts.cloudscript.com.br/helm-charts/dumpscript/logo.png
 keywords:
   - kubernetes
   - helm
@@ -29,17 +29,9 @@ maintainers:
 dependencies: []
 annotations:
   artifacthub.io/changes: |
-    - kind: changed
-      description: "BREAKING: image v0.0.48-alpine-3-25 (non-root uid 65532, database clients bundled, no runtime apk, no AWS CLI; IRSA via the default AWS chain). Variants alpine-3-25 (PostgreSQL 17/18/19) and alpine-3-23 (16/17/18)"
-    - kind: security
-      description: "Secure defaults: runAsNonRoot 65532 + fsGroup, readOnlyRootFilesystem with emptyDirs at /tmp and /dumpscript, drop ALL, no privilege escalation, seccomp RuntimeDefault, automountServiceAccountToken false"
-    - kind: security
-      description: "BREAKING: inline credentials (connectionInfo.password, azure storageKey/sasToken, slack.webhookUrl) are refused unless allowInlineCredentials=true"
-    - kind: added
-      description: "job.activeDeadlineSeconds / startingDeadlineSeconds (global and per database), optional egress NetworkPolicy, connectionInfo.tlsMode/tlsCaFile, objectStorage.sse/kmsKeyId, ClickHouse incremental retention check, default resource requests"
     - kind: fixed
-      description: "Example weekly/monthly schedules ran every day"
-  artifacthub.io/containsSecurityUpdates: "true"
+      description: "Chart icon and values schema URLs (both returned 404 on Artifact Hub)"
+  artifacthub.io/containsSecurityUpdates: "false"
   artifacthub.io/images: |
     - name: dumpscript alpine3.25 (PostgreSQL 17, 18, 19)
       image: ghcr.io/cloudscript-technology/dumpscript:v0.0.48-alpine-3-25
@@ -53,4 +45,4 @@ annotations:
       url: https://cloudscript.com.br
     - name: Source
       url: https://github.com/cloudscript-technology/helm-charts
-  artifacthub.io/valuesSchema: "https://charts.cloudscript.com.br/dumpscript/2.0.0/values-schema.json"
+  artifacthub.io/valuesSchema: "https://charts.cloudscript.com.br/helm-charts/dumpscript/2.0.1/values.schema.json"
