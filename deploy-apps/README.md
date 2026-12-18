@@ -15,6 +15,7 @@ Helm chart flexível para deploy de múltiplas aplicações (Deployment, Statefu
 - **Autoscaling**: HorizontalPodAutoscaler para Deployments e StatefulSets
 - **KEDA**: Autoscaling event-driven com suporte a SQS, Redis, Kafka, RabbitMQ, Prometheus e mais
 - **PodDisruptionBudget**: PDB nativo por aplicação (Deployment/StatefulSet), desabilitado por padrão
+- **hostAliases**: Entradas extras no `/etc/hosts` por aplicação (`apps[].hostAliases`, todos os tipos de workload), vazio por padrão
 
 ## Pré-requisitos
 

@@ -581,6 +581,11 @@ apps: []
 #    # Priority class name
 #    priorityClassName: "high-priority"
 #
+#    # Extra /etc/hosts entries (Deployment, StatefulSet, Job and CronJob)
+#    hostAliases:
+#      - ip: "10.0.0.10"
+#        hostnames: ["api.example.internal"]
+#
 #    # Topology spread constraints
 #    topologySpreadConstraints:
 #      - maxSkew: 1
