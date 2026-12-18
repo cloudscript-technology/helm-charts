@@ -1,6 +1,14 @@
 name: Lint and Test Charts
 
 on:
+  pull_request:
+    paths:
+      - "deploy-apps/**"
+      - "dumpscript/**"
+      - "k8s-monitoring-app/**"
+      - "opsscript-agent/**"
+      - ".github/workflows/lint-test.yaml"
+      - ".github/scripts/check-artifacthub-metadata.sh"
   push:
     branches:
       - main
@@ -34,9 +42,26 @@ jobs:
           changed=$(ct list-changed --target-branch ${{ github.event.repository.default_branch }} --chart-dirs .)
           if [[ -n "$changed" ]]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "charts=$(tr '\n' ' ' <<< "$changed")" >> "$GITHUB_OUTPUT"
             echo "Changed charts:"
             echo "$changed"
           fi
+
+      - name: Install Artifact Hub CLI (ah)
+        if: steps.list-changed.outputs.changed == 'true'
+        env:
+          AH_VERSION: "1.20.0"
+          AH_SHA256: "9027626f19ff9f3ac668f222917130ac885e289e922e1428bfd2e7f066324e31"
+        run: |
+          curl -sSfL -o /tmp/ah.tar.gz "https://github.com/artifacthub/hub/releases/download/v${AH_VERSION}/ah_${AH_VERSION}_linux_amd64.tar.gz"
+          echo "${AH_SHA256}  /tmp/ah.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/ah.tar.gz -C /tmp ah
+          sudo install -m 0755 /tmp/ah /usr/local/bin/ah
+          ah version
+
+      - name: Check Artifact Hub metadata
+        if: steps.list-changed.outputs.changed == 'true'
+        run: .github/scripts/check-artifacthub-metadata.sh ${{ steps.list-changed.outputs.charts }}
 
       - name: Run chart-testing (lint)
         if: steps.list-changed.outputs.changed == 'true'
