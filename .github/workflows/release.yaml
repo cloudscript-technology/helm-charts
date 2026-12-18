@@ -273,13 +273,9 @@ jobs:
               echo "helm install my-release cloudscript/${chart}"
               echo '```'
               echo ""
-              echo "## What's Changed"
-              echo ""
-              git log --pretty=format:"- %s" $(git describe --tags --abbrev=0 ${chart}-* 2>/dev/null || echo "")..HEAD -- ${chart}/ 2>/dev/null || echo "Initial release"
-              echo ""
-              echo "---"
-              echo ""
-              echo "**Full Changelog**: https://github.com/cloudscript-technology/helm-charts/commits/${tag_name}"
+              # What's Changed (PRs since the previous tag of this chart),
+              # Contributors (thanks by @login) and Full Changelog
+              .github/scripts/release-changes.sh "$chart" "$chart_version"
             } > /tmp/release-notes.md
 
             # Create release with package attached
