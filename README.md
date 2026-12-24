@@ -97,7 +97,7 @@ helm uninstall my-release
 
 ## 📋 Requirements
 
-- **Kubernetes:** >= 1.27.0
+- **Kubernetes:** >= 1.27.0 (open-seo: >= 1.29.0)
 - **Helm:** >= 3.0
 
 ### Optional Dependencies

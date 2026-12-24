@@ -8,8 +8,8 @@ metadata:
     app.kubernetes.io/component: app
 spec:
   replicas: {{ .Values.replicaCount }}
-  # Recreate: a single runtime owns the state in the bucket. During a rolling
-  # update, the new pod would wait for the old one to release it.
+  # Recreate: a single runtime owns the state in the bucket. In a rolling update,
+  # the new pod would wait in init for an old pod that never stops.
   strategy:
     type: Recreate
   selector:
@@ -151,7 +151,11 @@ spec:
               {{- if .Values.rustfs.enabled }}
               exec sh /opt/standalone/run.sh
               {{- else }}
-              {{- /* The same as run.sh, without creating the bucket: credentials limited to one bucket cannot do that. */}}
+              {{- /* What run.sh does, except for creating the bucket: credentials limited to one bucket cannot do that. */}}
+              if [ "$(getconf PAGESIZE)" -gt 4096 ]; then
+                echo "The OpenSEO runtime needs a kernel with 4 KiB memory pages" >&2
+                exit 1
+              fi
               exec celld --listen 0.0.0.0:8080 --internal-listen 127.0.0.1:8081
               {{- end }}
           env:

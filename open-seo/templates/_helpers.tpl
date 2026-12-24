@@ -87,13 +87,14 @@ Image of the app. All the containers of the app pod use it, except web.
 
 {{/*
 Name of the Secret with the credentials: the user-provided one, or the
-chart-managed Secret when they are given inline.
+chart-managed Secret when they are given inline. The second one must not have
+the name a user would choose: in a move to existingSecret, Helm deletes it.
 */}}
 {{- define "open-seo.credentialsSecretName" -}}
 {{- if .Values.credentials.existingSecret }}
 {{- .Values.credentials.existingSecret }}
 {{- else }}
-{{- printf "%s-credentials" (include "open-seo.fullname" . | trunc 51 | trimSuffix "-") }}
+{{- printf "%s-chart-credentials" (include "open-seo.fullname" . | trunc 45 | trimSuffix "-") }}
 {{- end }}
 {{- end }}
 
@@ -172,7 +173,7 @@ as an installation open to anyone.
 {{- if and .Values.httpRoute.enabled (not .Values.httpRoute.parentRefs) }}
 {{- fail "open-seo: httpRoute.parentRefs is required when the httpRoute is enabled" }}
 {{- end }}
-{{- if and (eq .Values.config.authMode "local_noauth") (or .Values.ingress.enabled .Values.httpRoute.enabled) (not .Values.config.allowPublicNoAuth) }}
+{{- if and (eq .Values.config.authMode "local_noauth") (or .Values.ingress.enabled .Values.httpRoute.enabled (ne .Values.service.type "ClusterIP")) (not .Values.config.allowPublicNoAuth) }}
 {{- fail "open-seo: config.authMode=local_noauth makes every visitor an administrator. Use password, or set config.allowPublicNoAuth=true if something in front of OpenSEO already controls who gets in." }}
 {{- end }}
 {{- end }}

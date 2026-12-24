@@ -3,6 +3,11 @@ name: open-seo
 description: Community chart for OpenSEO, the open source alternative to Semrush and Ahrefs. Runs the official standalone edition on Kubernetes, with its own object storage or an external S3 bucket.
 type: application
 version: 0.1.0
+# For a new version of OpenSEO, first compare these files of its repository:
+#   deploy/standalone/compose.yaml        images and CELLD_ settings, in values.yaml
+#   deploy/standalone/run.sh              start command, in templates/deployment.yaml
+#   scripts/celld/runtime/configure.mjs   names of the secrets, in files/prepare.mjs
+# Then change appVersion, and also icon, changes and images below.
 appVersion: "0.1.37"
 # Native sidecar containers are on by default since Kubernetes 1.29.
 kubeVersion: ">= 1.29.0-0"

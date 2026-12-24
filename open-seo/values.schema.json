@@ -91,7 +91,7 @@
         },
         "allowPublicNoAuth": {
           "type": "boolean",
-          "description": "Accept local_noauth together with the ingress or the httpRoute",
+          "description": "Accept local_noauth together with the ingress, the httpRoute or a Service that is not ClusterIP",
           "default": false
         },
         "env": {
@@ -112,11 +112,7 @@
             }
           },
           "additionalProperties": {
-            "type": [
-              "string",
-              "number",
-              "boolean"
-            ]
+            "type": "string"
           }
         }
       }
@@ -164,11 +160,7 @@
             }
           },
           "additionalProperties": {
-            "type": [
-              "string",
-              "number",
-              "boolean"
-            ]
+            "type": "string"
           }
         }
       }
@@ -219,11 +211,7 @@
             }
           },
           "additionalProperties": {
-            "type": [
-              "string",
-              "number",
-              "boolean"
-            ]
+            "type": "string"
           }
         },
         "startupProbe": {
@@ -397,11 +385,7 @@
             }
           },
           "additionalProperties": {
-            "type": [
-              "string",
-              "number",
-              "boolean"
-            ]
+            "type": "string"
           }
         },
         "persistence": {
@@ -411,7 +395,7 @@
           "properties": {
             "existingClaim": {
               "type": "string",
-              "description": "Use an existing PersistentVolumeClaim",
+              "description": "Use an existing PersistentVolumeClaim, such as one restored from a backup",
               "default": ""
             },
             "size": {
@@ -443,7 +427,10 @@
             },
             "annotations": {
               "type": "object",
-              "description": "Annotations for the claim"
+              "description": "Annotations for the claim",
+              "additionalProperties": {
+                "type": "string"
+              }
             }
           }
         },
@@ -465,11 +452,17 @@
         },
         "podAnnotations": {
           "type": "object",
-          "description": "Annotations for the storage pod"
+          "description": "Annotations for the storage pod",
+          "additionalProperties": {
+            "type": "string"
+          }
         },
         "podLabels": {
           "type": "object",
-          "description": "Labels for the storage pod"
+          "description": "Labels for the storage pod",
+          "additionalProperties": {
+            "type": "string"
+          }
         },
         "podSecurityContext": {
           "type": "object",
@@ -488,7 +481,10 @@
         },
         "nodeSelector": {
           "type": "object",
-          "description": "Node selector for the storage pod"
+          "description": "Node selector for the storage pod",
+          "additionalProperties": {
+            "type": "string"
+          }
         },
         "tolerations": {
           "type": "array",
@@ -527,7 +523,10 @@
         },
         "annotations": {
           "type": "object",
-          "description": "Annotations for the service"
+          "description": "Annotations for the service",
+          "additionalProperties": {
+            "type": "string"
+          }
         }
       }
     },
@@ -548,7 +547,10 @@
         },
         "annotations": {
           "type": "object",
-          "description": "Annotations for the ingress"
+          "description": "Annotations for the ingress",
+          "additionalProperties": {
+            "type": "string"
+          }
         },
         "hostname": {
           "type": "string",
@@ -576,7 +578,10 @@
         },
         "annotations": {
           "type": "object",
-          "description": "Annotations for the HTTPRoute"
+          "description": "Annotations for the HTTPRoute",
+          "additionalProperties": {
+            "type": "string"
+          }
         },
         "parentRefs": {
           "type": "array",
@@ -636,7 +641,10 @@
         },
         "annotations": {
           "type": "object",
-          "description": "Annotations for the service account"
+          "description": "Annotations for the service account",
+          "additionalProperties": {
+            "type": "string"
+          }
         },
         "name": {
           "type": "string",
@@ -647,11 +655,17 @@
     },
     "podAnnotations": {
       "type": "object",
-      "description": "Annotations for the app pod"
+      "description": "Annotations for the app pod",
+      "additionalProperties": {
+        "type": "string"
+      }
     },
     "podLabels": {
       "type": "object",
-      "description": "Labels for the app pod"
+      "description": "Labels for the app pod",
+      "additionalProperties": {
+        "type": "string"
+      }
     },
     "podSecurityContext": {
       "type": "object",
@@ -678,7 +692,10 @@
     },
     "nodeSelector": {
       "type": "object",
-      "description": "Node selector for the app pod"
+      "description": "Node selector for the app pod",
+      "additionalProperties": {
+        "type": "string"
+      }
     },
     "tolerations": {
       "type": "array",

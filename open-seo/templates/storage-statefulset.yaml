@@ -21,7 +21,8 @@ spec:
       {{- if or (not .Values.credentials.existingSecret) .Values.rustfs.podAnnotations }}
       annotations:
         {{- if not .Values.credentials.existingSecret }}
-        checksum/credentials: {{ printf "%s:%s" .Values.credentials.accessKeyId .Values.credentials.secretAccessKey | sha256sum }}
+        {{- /* With the long secret too, or a weak password could be guessed from the hash. */}}
+        checksum/credentials: {{ printf "%s:%s:%s" .Values.credentials.accessKeyId .Values.credentials.secretAccessKey .Values.credentials.betterAuthSecret | sha256sum }}
         {{- end }}
         {{- with .Values.rustfs.podAnnotations }}
         {{- toYaml . | nindent 8 }}

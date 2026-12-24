@@ -18,9 +18,10 @@ The two pods typically use 1 to 2 GiB of memory together.
 ## Requirements
 
 - Kubernetes 1.29 or later, for native sidecar containers. With Argo CD, version 2.12 or later.
-- Block storage for the volume. RustFS does not support NFS and similar, such as Amazon EFS.
+- Block storage for the volume. If the cluster has no default StorageClass, set `rustfs.persistence.storageClass` in the first install: it cannot be added later. RustFS does not support NFS and similar, such as Amazon EFS.
 - Nodes with 4 KiB memory pages, amd64 or arm64, in a cluster whose main IP family is IPv4.
 - A domain or subdomain of its own. OpenSEO cannot be served under a path.
+- Outbound HTTPS to the sites you audit, to the providers you use, and to cloudflare-dns.com, which OpenSEO asks for the address of each audited site.
 
 ## Installing
 
@@ -48,12 +49,11 @@ The two pods typically use 1 to 2 GiB of memory together.
 3. Create the administrator **before** exposing OpenSEO: while there is no account, the first visitor can create it.
 
    ```bash
-   read -rs PASSWORD   # type the password; it is not shown
-   printf '%s' "$PASSWORD" | kubectl -n open-seo exec -i deploy/open-seo -c runtime -- \
+   read -rs PASSWORD && printf '%s' "$PASSWORD" | kubectl -n open-seo exec -i deploy/open-seo -c runtime -- \
      node /opt/standalone/admin.mjs create-user you@example.com "Your Name"
    ```
 
-   The password must have 8 to 128 characters. Invite everyone else from the app. For a lost password, use `reset-password you@example.com` in the same way.
+   The command waits for you to type the password, without showing it, and press Enter. It must have 8 to 128 characters. Invite everyone else from the app. For a lost password, use `reset-password you@example.com` in the same way.
 
 4. Expose it, as in the next section.
 
@@ -95,7 +95,7 @@ httpRoute:
 In both cases:
 
 - Serve it over HTTPS. OpenSEO accepts plain HTTP only on localhost.
-- The AI chat uses WebSocket, and some answers take minutes. Let the proxy wait for up to 3600 seconds, turn response buffering off and accept bodies of 20 MB. These are the values OpenSEO uses in its own nginx.
+- The AI chat streams each answer in one HTTP response, and some take minutes. Let the proxy wait for up to 3600 seconds, turn response buffering off and accept bodies of 20 MB. These are the values OpenSEO uses in its own nginx.
 - Set `web.trustedProxies` to the addresses of the proxy. Otherwise, all the visitors look like one, and share the same limit of sign-in attempts.
 
 ## Google and other providers
@@ -111,7 +111,7 @@ Add the keys you want to the credentials Secret, by variable name, then restart 
 | `TREG_API_TOKEN` | The same data as DataForSEO, bought per call |
 | `CLORO_API_KEY` | Search results and AI visibility. Also set `SERP_PROVIDER` or `AI_VISIBILITY_PROVIDER` to `cloro` in `config.env` |
 | `CONTEXT_API_KEY` | JavaScript rendering in the site audits, and the web research tools of the MCP server |
-| `OPENROUTER_API_KEY` | Website research and AI prompt suggestions |
+| `OPENROUTER_API_KEY` | AI chat, website research and AI prompt suggestions |
 | `GOOGLE_MAPS_API_KEY` | Map of the local rankings |
 | `CRAWLER_ACCESS_SECRET` | Encrypts the Shopify crawler signatures you save. At least 32 characters |
 
@@ -135,21 +135,38 @@ objectStorage:
 
 ## Backup and restore
 
-The backup is the storage volume plus the credentials Secret. Without the Secret the data is still readable, but everyone has to sign in again, and Google has to be connected again.
+The backup is the storage volume plus the credentials Secret. Keep both private: the volume contains the data and all the keys in clear text. If you lose the Secret, the volume still opens with new credentials, but everyone has to sign in again, and the Google connections and analytics keys saved in OpenSEO have to be set up again.
 
 1. Stop the app: `helm upgrade ... --set replicaCount=0`, or the same change in Git.
 2. Take a snapshot of the volume. In the installation above, its claim is `data-open-seo-storage-0`.
 3. Start the app again with `replicaCount=1`.
 
-To restore, create a claim from the snapshot, then install with the same credentials and `rustfs.persistence.existingClaim` set to the name of that claim.
+To restore:
 
-Test the restore before you need it. Backups contain user data and credentials, so keep them private.
+1. Create a claim from the snapshot.
+2. Install with the same credentials, with `rustfs.persistence.existingClaim` set to the name of that claim, and without exposing it yet. In a release that already exists, first delete the StatefulSet `open-seo-storage`: Kubernetes does not accept this change in place.
+3. Check that the accounts are there:
+
+   ```bash
+   kubectl -n open-seo exec deploy/open-seo -c runtime -- curl -s http://127.0.0.1/api/sign-up-status
+   ```
+
+   The answer must have `"firstAccount":false`. With `true`, the volume is empty, and the first visitor would become the administrator.
+4. Expose it.
+
+Test the restore before you need it.
 
 ## Upgrading
 
 Make a backup first. `helm rollback` brings the old version back, but not the old data: database migrations are not undone.
 
-OpenSEO is offline during an upgrade, and each time its pod moves to another node: the old pod has to stop before the new one takes over. Expect about 30 seconds plus the image download.
+OpenSEO is offline during an upgrade, and each time its pod moves to another node. Expect about 30 seconds plus the image download.
+
+Kubernetes does not accept changes to `rustfs.persistence` after the installation: the upgrade fails. To grow the volume, change the claim itself, and leave `size` as it is. Its storage class must allow expansion.
+
+```bash
+kubectl -n open-seo edit pvc data-open-seo-storage-0
+```
 
 ## Uninstalling
 
@@ -167,6 +184,7 @@ OpenSEO is offline during an upgrade, and each time its pod moves to another nod
 `kubectl -n open-seo get pods` shows `Init:N/4` while the app starts. If it stays there, look at the logs of each step:
 
 ```bash
+kubectl -n open-seo logs deploy/open-seo -c prepare
 kubectl -n open-seo logs deploy/open-seo -c init
 kubectl -n open-seo logs deploy/open-seo -c runtime
 kubectl -n open-seo logs statefulset/open-seo-storage
@@ -175,7 +193,7 @@ kubectl -n open-seo logs statefulset/open-seo-storage
 - `Waiting for the object storage` in `runtime`: the storage pod is not ready, or the external endpoint cannot be reached.
 - `NoSuchBucket` in `runtime`: the external bucket does not exist.
 - `409 Conflict` in `init`, right after a restart: normal. The previous runtime still holds the data for a few seconds, and `init` tries again.
-- `shedding on the absolute memory cap` in `runtime`: it is close to its memory limit and does not start new work, such as site audits. Increase `runtime.resources.limits.memory`.
+- `shedding on the absolute memory cap` in `runtime`: it is close to its memory limit and does not start new work, such as site audits. Increase `runtime.resources.limits.memory` and, in the same proportion, `CELLD_MAX_RSS_MB` in `runtime.env`.
 - `/api/health` answers `200` even with a problem. The `status` field in the body tells if everything is fine.
 
 ## Values
@@ -201,7 +219,7 @@ The comments in [values.yaml](./values.yaml) have the details and examples.
 | --- | --- | --- |
 | `config.baseUrl` | Public URL, an https origin without a path. Empty derives it from the ingress or the httpRoute | `""` |
 | `config.authMode` | password: accounts. local_noauth: every visitor is the administrator | `password` |
-| `config.allowPublicNoAuth` | Accept local_noauth together with the ingress or the httpRoute | `false` |
+| `config.allowPublicNoAuth` | Accept local_noauth together with the ingress, the httpRoute or a Service that is not ClusterIP | `false` |
 | `config.env` | Other settings that are not secret, by variable name | `{}` |
 | `credentials.existingSecret` | Name of a Secret with BETTER_AUTH_SECRET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and optional provider keys | `""` |
 | `credentials.betterAuthSecret` | Signs the sessions, at least 32 characters. Used without existingSecret | `""` |
@@ -278,7 +296,7 @@ The comments in [values.yaml](./values.yaml) have the details and examples.
 | `rustfs.image.tag` | Image tag | `1.0.3` |
 | `rustfs.image.digest` | Optional digest. It wins over the tag | `""` |
 | `rustfs.env` | Settings of RustFS, by variable name | see values.yaml |
-| `rustfs.persistence.existingClaim` | Use an existing PersistentVolumeClaim | `""` |
+| `rustfs.persistence.existingClaim` | Use an existing PersistentVolumeClaim, such as one restored from a backup | `""` |
 | `rustfs.persistence.size` | Size of the volume | `10Gi` |
 | `rustfs.persistence.storageClass` | Storage class. Empty uses the default of the cluster | `""` |
 | `rustfs.persistence.accessModes` | Access modes of the volume | `["ReadWriteOnce"]` |

@@ -33,9 +33,9 @@ config:
   # administrator, so create it before exposing OpenSEO (see the README).
   # local_noauth: no sign-in, every visitor is the administrator.
   authMode: password
-  # The chart refuses local_noauth together with the ingress or the httpRoute.
-  # Set to true only if something in front of OpenSEO, such as an
-  # authenticating proxy, already controls who gets in.
+  # The chart refuses local_noauth together with the ingress, the httpRoute or a
+  # service.type other than ClusterIP. Set to true only if something in front of
+  # OpenSEO, such as an authenticating proxy, already controls who gets in.
   allowPublicNoAuth: false
   # Other OpenSEO settings that are not secret, by variable name:
   # SERP_PROVIDER, AI_VISIBILITY_PROVIDER, OPENROUTER_BASE_URL,
@@ -89,8 +89,8 @@ objectStorage:
 
 # celld, the process that runs OpenSEO
 runtime:
-  # Settings of celld, by variable name. Keep CELLD_MAX_RSS_MB below the memory
-  # limit, and change them together.
+  # Settings of celld, by variable name, with numbers in quotes. Keep
+  # CELLD_MAX_RSS_MB below the memory limit, and change them together.
   env:
     CELLD_MAX_RSS_MB: "1536"
     CELLD_MAX_RESIDENT_CELLS: "64"
@@ -221,6 +221,8 @@ rustfs:
     RUSTFS_CONSOLE_ENABLE: "false"
     # Without a CPU limit, RustFS sizes its thread pools for the whole node
     RUSTFS_OVERRIDE_CPU_CORES: "2"
+  # Kubernetes does not accept changes to these settings after the installation.
+  # See "Upgrading" in the README to grow the volume.
   persistence:
     # Use an existing PersistentVolumeClaim, e.g. one restored from a backup
     existingClaim: ""
@@ -232,12 +234,12 @@ rustfs:
     # Access modes of the volume
     accessModes:
       - ReadWriteOnce
-    # Annotations for the claim. They cannot be changed after the installation.
-    # With Argo CD, this one protects the volume if the storage is ever turned
-    # off:
+    # Annotations for the claim. With Argo CD, this one protects the volume if
+    # the storage is ever turned off:
     #   argocd.argoproj.io/sync-options: Prune=false,Delete=false
     annotations: {}
-  # RustFS gives up by itself after 120 seconds, with the reason in the log
+  # RustFS usually gives up by itself after 120 seconds, with the reason in the
+  # log. This probe restarts it after 180 seconds in the other cases.
   startupProbe:
     httpGet:
       path: /health/ready
