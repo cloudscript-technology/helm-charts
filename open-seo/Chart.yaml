@@ -1,0 +1,52 @@
+apiVersion: v2
+name: open-seo
+description: Community chart for OpenSEO, the open source alternative to Semrush and Ahrefs. Runs the official standalone edition on Kubernetes, with its own object storage or an external S3 bucket.
+type: application
+version: 0.1.0
+appVersion: "0.1.37"
+# Native sidecar containers are on by default since Kubernetes 1.29.
+kubeVersion: ">= 1.29.0-0"
+home: https://openseo.so
+icon: https://raw.githubusercontent.com/every-app/open-seo/v0.1.37/src/public/android-chrome-512x512.png
+sources:
+  - https://github.com/every-app/open-seo
+  - https://github.com/cloudscript-technology/helm-charts
+keywords:
+  - kubernetes
+  - helm
+  - open-seo
+  - openseo
+  - seo
+  - site-audit
+  - search-console
+  - rank-tracking
+  - mcp
+maintainers:
+  - name: Jonathan Schmitt
+    email: jonathan.schmitt@cloudscript.com.br
+  - name: Helias Rodrigues
+    email: helias.rodrigues@cloudscript.com.br
+dependencies: []
+annotations:
+  artifacthub.io/changes: |
+    - kind: added
+      description: "First version: OpenSEO standalone 0.1.37 with bundled RustFS or an external S3 bucket"
+  artifacthub.io/containsSecurityUpdates: "false"
+  artifacthub.io/images: |
+    - name: open-seo-standalone
+      image: ghcr.io/every-app/open-seo-standalone:0.1.37
+    - name: rustfs
+      image: docker.io/rustfs/rustfs:1.0.3
+    - name: nginx
+      image: docker.io/library/nginx:1.30.7-alpine
+  artifacthub.io/displayName: "OpenSEO"
+  artifacthub.io/license: "Apache-2.0"
+  artifacthub.io/provider: "Cloudscript"
+  artifacthub.io/links: |
+    - name: Cloudscript
+      url: https://cloudscript.com.br
+    - name: Source
+      url: https://github.com/cloudscript-technology/helm-charts
+    - name: OpenSEO
+      url: https://github.com/every-app/open-seo
+  artifacthub.io/valuesSchema: "https://charts.cloudscript.com.br/helm-charts/open-seo/0.1.0/values.schema.json"

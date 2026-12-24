@@ -1,0 +1,278 @@
+{{- include "open-seo.validate" . -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "open-seo.fullname" . }}
+  labels:
+    {{- include "open-seo.labels" . | nindent 4 }}
+    app.kubernetes.io/component: app
+spec:
+  replicas: {{ .Values.replicaCount }}
+  # Recreate: a single runtime owns the state in the bucket. During a rolling
+  # update, the new pod would wait for the old one to release it.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "open-seo.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: app
+  template:
+    metadata:
+      annotations:
+        kubectl.kubernetes.io/default-container: runtime
+        {{- if not .Values.credentials.existingSecret }}
+        checksum/credentials: {{ .Values.credentials | toJson | sha256sum }}
+        {{- end }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- /* Without the chart version, which would restart the pod at each release of the chart. */}}
+        {{- include "open-seo.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: app
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "open-seo.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      # The code and the nginx configuration inside the image call the other
+      # processes by these names. Here they all share the network of the pod.
+      hostAliases:
+        - ip: "127.0.0.1"
+          hostnames:
+            - runtime
+            - crawl-gateway
+      {{- with .Values.dnsConfig }}
+      dnsConfig:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      # The order matters. The sidecars start before init, which deploys the app
+      # into the running runtime, and stop after web, in reverse order: the
+      # runtime finishes its work with crawl-gateway still there.
+      initContainers:
+        - name: prepare
+          image: {{ include "open-seo.appImage" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          command: ["node", "--input-type=module", "--eval"]
+          args:
+            - |
+              {{- .Files.Get "files/prepare.mjs" | trim | nindent 14 }}
+          env:
+            - name: BETTER_AUTH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "open-seo.credentialsSecretName" . }}
+                  key: BETTER_AUTH_SECRET
+            {{- if .Values.web.trustedProxies }}
+            - name: NGINX_REAL_IP_CONF
+              value: |
+                {{- range .Values.web.trustedProxies }}
+                set_real_ip_from {{ . }};
+                {{- end }}
+                real_ip_header {{ .Values.web.realIpHeader }};
+                real_ip_recursive on;
+            {{- end }}
+          {{- with .Values.init.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: gateway-config
+              mountPath: /gateway-config
+            - name: web-config
+              mountPath: /web-config
+        - name: crawl-gateway
+          restartPolicy: Always
+          image: {{ include "open-seo.appImage" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          # As PID 1, node ignores SIGTERM and would hold the pod until the end
+          # of the grace period.
+          command: ["sh", "-c"]
+          args:
+            - |
+              trap 'exit 143' TERM
+              node /opt/standalone/crawl-gateway.mjs &
+              wait $!
+          ports:
+            - name: crawl-gateway
+              containerPort: 8090
+              protocol: TCP
+          {{- with .Values.crawlGateway.startupProbe }}
+          startupProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.crawlGateway.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            # Only its own secret: this is the process that talks to the sites.
+            - name: gateway-config
+              mountPath: /config
+              readOnly: true
+        - name: runtime
+          restartPolicy: Always
+          image: {{ include "open-seo.appImage" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          # The runtime exits when it loses the storage. Waiting here, and not in
+          # an init container, also covers that restart, without the back-off.
+          command: ["sh", "-c"]
+          args:
+            - |
+              trap 'exit 143' TERM
+              {{- if .Values.rustfs.enabled }}
+              until curl -fsS -o /dev/null --max-time 5 "$S3_ENDPOINT/health/ready"; do
+              {{- else }}
+              until curl -sS -o /dev/null --max-time 5 "$S3_ENDPOINT"; do
+              {{- end }}
+                echo "Waiting for the object storage at $S3_ENDPOINT"
+                sleep 2
+              done
+              {{- if .Values.rustfs.enabled }}
+              exec sh /opt/standalone/run.sh
+              {{- else }}
+              {{- /* The same as run.sh, without creating the bucket: credentials limited to one bucket cannot do that. */}}
+              exec celld --listen 0.0.0.0:8080 --internal-listen 127.0.0.1:8081
+              {{- end }}
+          env:
+            {{- include "open-seo.storageEnv" . | nindent 12 }}
+            {{- range $name, $value := .Values.runtime.env }}
+            - name: {{ $name }}
+              value: {{ $value | quote }}
+            {{- end }}
+          ports:
+            - name: runtime
+              containerPort: 8080
+              protocol: TCP
+          {{- with .Values.runtime.startupProbe }}
+          startupProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.runtime.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.runtime.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            # admin.mjs, run with kubectl exec, reads secrets.json from here.
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+              subPath: runtime
+        - name: init
+          image: {{ include "open-seo.appImage" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          command: ["sh", "/opt/standalone/init.sh"]
+          env:
+            {{- include "open-seo.storageEnv" . | nindent 12 }}
+            - name: AUTH_MODE
+              value: {{ .Values.config.authMode | quote }}
+            - name: BETTER_AUTH_URL
+              value: {{ include "open-seo.baseUrl" . | quote }}
+            {{- range $name, $value := .Values.config.env }}
+            - name: {{ $name }}
+              value: {{ $value | quote }}
+            {{- end }}
+          envFrom:
+            - secretRef:
+                name: {{ include "open-seo.credentialsSecretName" . }}
+          {{- with .Values.init.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            - name: web-config
+              mountPath: /web-config
+            - name: tmp
+              mountPath: /tmp
+              subPath: init
+      containers:
+        - name: web
+          image: {{ include "open-seo.image" .Values.web.image | quote }}
+          imagePullPolicy: {{ .Values.web.image.pullPolicy }}
+          securityContext:
+            {{- toYaml (mergeOverwrite (deepCopy .Values.securityContext) .Values.web.securityContext) | nindent 12 }}
+          # nginx waits for open streams when it stops, and the runtime only gets
+          # its turn to stop after that.
+          command: ["nginx", "-g", "daemon off; worker_shutdown_timeout 10s;"]
+          ports:
+            - name: http
+              containerPort: 80
+              protocol: TCP
+          {{- with .Values.web.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.web.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.web.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: web-config
+              mountPath: /etc/nginx/conf.d
+              readOnly: true
+            - name: tmp
+              mountPath: /var/cache/nginx
+              subPath: web-cache
+            - name: tmp
+              mountPath: /run
+              subPath: web-run
+      # Nothing here needs to outlive the pod: the state is in the bucket.
+      volumes:
+        - name: config
+          emptyDir: {}
+        - name: gateway-config
+          emptyDir: {}
+        - name: web-config
+          emptyDir: {}
+        - name: data
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

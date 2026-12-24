@@ -30,7 +30,7 @@ endif
 # Lint all charts
 lint-all:
 	@echo "Linting all charts..."
-	@for chart in agent-script deploy-apps dumpscript k8s-monitoring-app; do \
+	@for chart in agent-script deploy-apps dumpscript k8s-monitoring-app open-seo; do \
 		echo ""; \
 		echo "==> Linting $$chart..."; \
 		helm lint ./$$chart || exit 1; \
@@ -78,7 +78,7 @@ endif
 list-charts:
 	@echo "Available charts:"
 	@echo ""
-	@for chart in agent-script deploy-apps dumpscript k8s-monitoring-app; do \
+	@for chart in agent-script deploy-apps dumpscript k8s-monitoring-app open-seo; do \
 		if [ -f "./$$chart/Chart.yaml" ]; then \
 			version=$$(grep '^version:' "./$$chart/Chart.yaml" | awk '{print $$2}'); \
 			description=$$(grep '^description:' "./$$chart/Chart.yaml" | cut -d':' -f2- | sed 's/^[[:space:]]*//'); \

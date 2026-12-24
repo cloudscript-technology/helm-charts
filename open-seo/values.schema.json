@@ -1,0 +1,695 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "open-seo values",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "global": {
+      "type": "object",
+      "description": "Values shared by a parent chart. This chart does not use them"
+    },
+    "enabled": {
+      "type": "boolean",
+      "description": "Not used by this chart. Lets a parent chart use it as the condition of the dependency"
+    },
+    "replicaCount": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 1,
+      "description": "1 runs OpenSEO, 0 stops it. The standalone edition does not support more"
+    },
+    "image": {
+      "type": "object",
+      "description": "Container image",
+      "additionalProperties": false,
+      "properties": {
+        "repository": {
+          "type": "string",
+          "description": "Image repository",
+          "minLength": 1,
+          "default": "ghcr.io/every-app/open-seo-standalone"
+        },
+        "pullPolicy": {
+          "type": "string",
+          "description": "Image pull policy",
+          "enum": [
+            "Always",
+            "IfNotPresent",
+            "Never"
+          ],
+          "default": "IfNotPresent"
+        },
+        "tag": {
+          "type": "string",
+          "description": "Image tag. Empty uses the chart appVersion",
+          "default": ""
+        },
+        "digest": {
+          "type": "string",
+          "description": "Optional digest. It wins over the tag",
+          "pattern": "^(sha256:[a-f0-9]{64})?$",
+          "default": ""
+        }
+      }
+    },
+    "imagePullSecrets": {
+      "type": "array",
+      "description": "Image pull secrets for all the pods",
+      "items": {
+        "type": "object"
+      }
+    },
+    "nameOverride": {
+      "type": "string",
+      "description": "Override the name of the chart",
+      "default": ""
+    },
+    "fullnameOverride": {
+      "type": "string",
+      "description": "Override the full name of the chart",
+      "default": ""
+    },
+    "config": {
+      "type": "object",
+      "description": "OpenSEO settings",
+      "additionalProperties": false,
+      "properties": {
+        "baseUrl": {
+          "type": "string",
+          "description": "Public URL, an https origin without a path. Empty derives it from the ingress or the httpRoute",
+          "default": ""
+        },
+        "authMode": {
+          "type": "string",
+          "description": "password: accounts. local_noauth: every visitor is the administrator",
+          "enum": [
+            "password",
+            "local_noauth"
+          ],
+          "default": "password"
+        },
+        "allowPublicNoAuth": {
+          "type": "boolean",
+          "description": "Accept local_noauth together with the ingress or the httpRoute",
+          "default": false
+        },
+        "env": {
+          "type": "object",
+          "description": "Other settings that are not secret, by variable name",
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "not": {
+              "enum": [
+                "S3_ENDPOINT",
+                "CELLD_BUCKET",
+                "AWS_REGION",
+                "AWS_ACCESS_KEY_ID",
+                "AWS_SECRET_ACCESS_KEY",
+                "AUTH_MODE",
+                "BETTER_AUTH_URL"
+              ]
+            }
+          },
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        }
+      }
+    },
+    "credentials": {
+      "type": "object",
+      "description": "Credentials of the app and of the object storage",
+      "additionalProperties": false,
+      "properties": {
+        "existingSecret": {
+          "type": "string",
+          "description": "Name of a Secret with BETTER_AUTH_SECRET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY and optional provider keys",
+          "default": ""
+        },
+        "betterAuthSecret": {
+          "type": "string",
+          "description": "Signs the sessions, at least 32 characters. Used without existingSecret",
+          "default": ""
+        },
+        "accessKeyId": {
+          "type": "string",
+          "description": "Object storage user, at least 3 characters, without colon, equals sign, comma or space. Used without existingSecret",
+          "pattern": "^([^:=,\\s]{3,})?$",
+          "default": "openseo"
+        },
+        "secretAccessKey": {
+          "type": "string",
+          "description": "Object storage password, at least 8 characters. Used without existingSecret",
+          "default": ""
+        },
+        "providerKeys": {
+          "type": "object",
+          "description": "Provider keys, by variable name. Used without existingSecret",
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "not": {
+              "enum": [
+                "BETTER_AUTH_SECRET",
+                "S3_ENDPOINT",
+                "CELLD_BUCKET",
+                "AWS_REGION",
+                "AWS_ACCESS_KEY_ID",
+                "AWS_SECRET_ACCESS_KEY"
+              ]
+            }
+          },
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        }
+      }
+    },
+    "objectStorage": {
+      "type": "object",
+      "description": "Where OpenSEO keeps its state",
+      "additionalProperties": false,
+      "properties": {
+        "bucket": {
+          "type": "string",
+          "description": "Bucket used only by this installation",
+          "pattern": "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$",
+          "default": "openseo"
+        },
+        "region": {
+          "type": "string",
+          "description": "Storage region",
+          "minLength": 1,
+          "default": "us-east-1"
+        },
+        "endpointUrl": {
+          "type": "string",
+          "description": "Endpoint of an external S3-compatible store",
+          "pattern": "^(https?://[^\\s]+)?$",
+          "default": ""
+        }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "description": "celld, the process that runs OpenSEO",
+      "additionalProperties": false,
+      "properties": {
+        "env": {
+          "type": "object",
+          "description": "Settings of celld, by variable name",
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "not": {
+              "enum": [
+                "S3_ENDPOINT",
+                "CELLD_BUCKET",
+                "AWS_REGION",
+                "AWS_ACCESS_KEY_ID",
+                "AWS_SECRET_ACCESS_KEY"
+              ]
+            }
+          },
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "startupProbe": {
+          "type": "object",
+          "description": "Startup probe"
+        },
+        "livenessProbe": {
+          "type": "object",
+          "description": "Liveness probe"
+        },
+        "resources": {
+          "type": "object",
+          "description": "Resource requests and limits"
+        }
+      }
+    },
+    "init": {
+      "type": "object",
+      "description": "Init containers",
+      "additionalProperties": false,
+      "properties": {
+        "resources": {
+          "type": "object",
+          "description": "Resource requests and limits"
+        }
+      }
+    },
+    "crawlGateway": {
+      "type": "object",
+      "description": "Proxy for the site audits",
+      "additionalProperties": false,
+      "properties": {
+        "startupProbe": {
+          "type": "object",
+          "description": "Startup probe"
+        },
+        "resources": {
+          "type": "object",
+          "description": "Resource requests and limits"
+        }
+      }
+    },
+    "web": {
+      "type": "object",
+      "description": "nginx, the only entry point",
+      "additionalProperties": false,
+      "properties": {
+        "image": {
+          "type": "object",
+          "description": "Container image",
+          "additionalProperties": false,
+          "properties": {
+            "repository": {
+              "type": "string",
+              "description": "Image repository",
+              "minLength": 1,
+              "default": "docker.io/library/nginx"
+            },
+            "pullPolicy": {
+              "type": "string",
+              "description": "Image pull policy",
+              "enum": [
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ],
+              "default": "IfNotPresent"
+            },
+            "tag": {
+              "type": "string",
+              "description": "Image tag",
+              "default": "1.30.7-alpine"
+            },
+            "digest": {
+              "type": "string",
+              "description": "Optional digest. It wins over the tag",
+              "pattern": "^(sha256:[a-f0-9]{64})?$",
+              "default": ""
+            }
+          }
+        },
+        "trustedProxies": {
+          "type": "array",
+          "description": "Address ranges of the proxies in front of OpenSEO",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9A-Fa-f.:]+(/[0-9]{1,3})?$"
+          }
+        },
+        "realIpHeader": {
+          "type": "string",
+          "description": "Header with the visitor address",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "default": "X-Forwarded-For"
+        },
+        "livenessProbe": {
+          "type": "object",
+          "description": "Liveness probe"
+        },
+        "readinessProbe": {
+          "type": "object",
+          "description": "Readiness probe"
+        },
+        "securityContext": {
+          "type": "object",
+          "description": "Merged over securityContext"
+        },
+        "resources": {
+          "type": "object",
+          "description": "Resource requests and limits"
+        }
+      }
+    },
+    "rustfs": {
+      "type": "object",
+      "description": "Bundled S3-compatible storage",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Run RustFS. Set to false to use objectStorage.endpointUrl",
+          "default": true
+        },
+        "image": {
+          "type": "object",
+          "description": "Container image",
+          "additionalProperties": false,
+          "properties": {
+            "repository": {
+              "type": "string",
+              "description": "Image repository",
+              "minLength": 1,
+              "default": "docker.io/rustfs/rustfs"
+            },
+            "pullPolicy": {
+              "type": "string",
+              "description": "Image pull policy",
+              "enum": [
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ],
+              "default": "IfNotPresent"
+            },
+            "tag": {
+              "type": "string",
+              "description": "Image tag",
+              "default": "1.0.3"
+            },
+            "digest": {
+              "type": "string",
+              "description": "Optional digest. It wins over the tag",
+              "pattern": "^(sha256:[a-f0-9]{64})?$",
+              "default": ""
+            }
+          }
+        },
+        "env": {
+          "type": "object",
+          "description": "Settings of RustFS, by variable name",
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "not": {
+              "enum": [
+                "RUSTFS_VOLUMES",
+                "RUSTFS_OBS_LOG_DIRECTORY",
+                "RUSTFS_REGION",
+                "RUSTFS_ACCESS_KEY",
+                "RUSTFS_SECRET_KEY"
+              ]
+            }
+          },
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "persistence": {
+          "type": "object",
+          "description": "Volume with all the data",
+          "additionalProperties": false,
+          "properties": {
+            "existingClaim": {
+              "type": "string",
+              "description": "Use an existing PersistentVolumeClaim",
+              "default": ""
+            },
+            "size": {
+              "type": "string",
+              "description": "Size of the volume",
+              "minLength": 1,
+              "default": "10Gi"
+            },
+            "storageClass": {
+              "type": "string",
+              "description": "Storage class. Empty uses the default of the cluster",
+              "default": ""
+            },
+            "accessModes": {
+              "type": "array",
+              "description": "Access modes of the volume",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "enum": [
+                  "ReadWriteOnce",
+                  "ReadWriteOncePod",
+                  "ReadWriteMany"
+                ]
+              },
+              "default": [
+                "ReadWriteOnce"
+              ]
+            },
+            "annotations": {
+              "type": "object",
+              "description": "Annotations for the claim"
+            }
+          }
+        },
+        "startupProbe": {
+          "type": "object",
+          "description": "Startup probe"
+        },
+        "livenessProbe": {
+          "type": "object",
+          "description": "Liveness probe"
+        },
+        "readinessProbe": {
+          "type": "object",
+          "description": "Readiness probe"
+        },
+        "resources": {
+          "type": "object",
+          "description": "Resource requests and limits"
+        },
+        "podAnnotations": {
+          "type": "object",
+          "description": "Annotations for the storage pod"
+        },
+        "podLabels": {
+          "type": "object",
+          "description": "Labels for the storage pod"
+        },
+        "podSecurityContext": {
+          "type": "object",
+          "description": "Security context for the storage pod"
+        },
+        "terminationGracePeriodSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "default": 60,
+          "description": "Time to stop the storage pod"
+        },
+        "priorityClassName": {
+          "type": "string",
+          "description": "Priority class for the storage pod",
+          "default": ""
+        },
+        "nodeSelector": {
+          "type": "object",
+          "description": "Node selector for the storage pod"
+        },
+        "tolerations": {
+          "type": "array",
+          "description": "Tolerations for the storage pod",
+          "items": {
+            "type": "object"
+          }
+        },
+        "affinity": {
+          "type": "object",
+          "description": "Affinity rules for the storage pod"
+        }
+      }
+    },
+    "service": {
+      "type": "object",
+      "description": "Service of the web port",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "Type of service",
+          "enum": [
+            "ClusterIP",
+            "NodePort",
+            "LoadBalancer"
+          ],
+          "default": "ClusterIP"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "default": 80,
+          "description": "Port for the service"
+        },
+        "annotations": {
+          "type": "object",
+          "description": "Annotations for the service"
+        }
+      }
+    },
+    "ingress": {
+      "type": "object",
+      "description": "Ingress",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Enable ingress",
+          "default": false
+        },
+        "className": {
+          "type": "string",
+          "description": "Ingress class name",
+          "default": ""
+        },
+        "annotations": {
+          "type": "object",
+          "description": "Annotations for the ingress"
+        },
+        "hostname": {
+          "type": "string",
+          "description": "Hostname for the ingress",
+          "default": ""
+        },
+        "tls": {
+          "type": "array",
+          "description": "TLS configuration",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "httpRoute": {
+      "type": "object",
+      "description": "Gateway API route",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Enable HTTPRoute",
+          "default": false
+        },
+        "annotations": {
+          "type": "object",
+          "description": "Annotations for the HTTPRoute"
+        },
+        "parentRefs": {
+          "type": "array",
+          "description": "Gateways to attach to",
+          "items": {
+            "type": "object"
+          }
+        },
+        "hostnames": {
+          "type": "array",
+          "description": "Hostnames matched by the route",
+          "items": {
+            "type": "string"
+          }
+        },
+        "timeouts": {
+          "type": "object",
+          "description": "Timeouts of the route, if the Gateway supports them"
+        }
+      }
+    },
+    "networkPolicy": {
+      "type": "object",
+      "description": "Network policies",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Create the network policies",
+          "default": true
+        },
+        "webFrom": {
+          "type": "array",
+          "description": "Who can reach the web port. Empty allows any",
+          "items": {
+            "type": "object"
+          }
+        },
+        "storageFrom": {
+          "type": "array",
+          "description": "Who else can reach the storage",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "serviceAccount": {
+      "type": "object",
+      "description": "Service account",
+      "additionalProperties": false,
+      "properties": {
+        "create": {
+          "type": "boolean",
+          "description": "Create a service account",
+          "default": true
+        },
+        "annotations": {
+          "type": "object",
+          "description": "Annotations for the service account"
+        },
+        "name": {
+          "type": "string",
+          "description": "Name of the service account. Empty uses the fullname",
+          "default": ""
+        }
+      }
+    },
+    "podAnnotations": {
+      "type": "object",
+      "description": "Annotations for the app pod"
+    },
+    "podLabels": {
+      "type": "object",
+      "description": "Labels for the app pod"
+    },
+    "podSecurityContext": {
+      "type": "object",
+      "description": "Security context for the app pod"
+    },
+    "securityContext": {
+      "type": "object",
+      "description": "Security context for all the containers"
+    },
+    "terminationGracePeriodSeconds": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 75,
+      "description": "Time to stop the app pod"
+    },
+    "dnsConfig": {
+      "type": "object",
+      "description": "DNS options for the app pod"
+    },
+    "priorityClassName": {
+      "type": "string",
+      "description": "Priority class for the app pod",
+      "default": ""
+    },
+    "nodeSelector": {
+      "type": "object",
+      "description": "Node selector for the app pod"
+    },
+    "tolerations": {
+      "type": "array",
+      "description": "Tolerations for the app pod",
+      "items": {
+        "type": "object"
+      }
+    },
+    "affinity": {
+      "type": "object",
+      "description": "Affinity rules for the app pod"
+    }
+  }
+}
