@@ -37,8 +37,8 @@ config:
   # service.type other than ClusterIP. Set to true only if something in front of
   # OpenSEO, such as an authenticating proxy, already controls who gets in.
   allowPublicNoAuth: false
-  # Other OpenSEO settings that are not secret, by variable name:
-  # SERP_PROVIDER, AI_VISIBILITY_PROVIDER, OPENROUTER_BASE_URL,
+  # Other OpenSEO settings that are not secret, by variable name, with numbers
+  # in quotes: SERP_PROVIDER, AI_VISIBILITY_PROVIDER, OPENROUTER_BASE_URL,
   # OPENROUTER_MODEL and AGENT_MODEL, e.g.
   # env:
   #   SERP_PROVIDER: cloro
@@ -214,7 +214,7 @@ rustfs:
     tag: 1.0.3
     # Optional digest (sha256:...). It wins over the tag, so change both together
     digest: ""
-  # Settings of RustFS, by variable name
+  # Settings of RustFS, by variable name, with numbers in quotes
   env:
     # Exactly "false" is what turns the update check off
     RUSTFS_CHECK_UPDATE: "false"

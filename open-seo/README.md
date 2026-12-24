@@ -193,7 +193,7 @@ kubectl -n open-seo logs statefulset/open-seo-storage
 - `Waiting for the object storage` in `runtime`: the storage pod is not ready, or the external endpoint cannot be reached.
 - `NoSuchBucket` in `runtime`: the external bucket does not exist.
 - `409 Conflict` in `init`, right after a restart: normal. The previous runtime still holds the data for a few seconds, and `init` tries again.
-- `shedding on the absolute memory cap` in `runtime`: it is close to its memory limit and does not start new work, such as site audits. Increase `runtime.resources.limits.memory` and, in the same proportion, `CELLD_MAX_RSS_MB` in `runtime.env`.
+- `shedding on the absolute memory cap` in `runtime`: it is close to its memory limit and does not start new work, such as site audits. Increase `runtime.resources.limits.memory` and, in the same proportion, `CELLD_MAX_RSS_MB` in `runtime.env` (a string: use quotes, or `--set-string`).
 - `/api/health` answers `200` even with a problem. The `status` field in the body tells if everything is fine.
 
 ## Values
