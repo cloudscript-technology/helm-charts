@@ -1,0 +1,409 @@
+# Default values for open-seo
+
+# OpenSEO standalone is a single-node edition: one runtime owns the state kept
+# in the bucket. Use 1 to run it and 0 to stop it, for example for a backup.
+replicaCount: 1
+
+image:
+  # Image repository
+  repository: ghcr.io/every-app/open-seo-standalone
+  # Image pull policy
+  pullPolicy: IfNotPresent
+  # Image tag. Default is the chart appVersion
+  tag: ""
+  # Optional digest (sha256:...). It wins over the tag, so change both together
+  digest: ""
+
+# Image pull secrets, used by all the pods of the chart
+imagePullSecrets: []
+
+# Override the name of the chart
+nameOverride: ""
+
+# Override the full name of the chart
+fullnameOverride: ""
+
+config:
+  # Public URL: an https origin without a path. Sign-in works only through it.
+  # When empty, it is https:// plus the hostname of the ingress or, without an
+  # ingress, the first hostname of the httpRoute. When neither is enabled, it
+  # is http://localhost:3001, for use with kubectl port-forward.
+  baseUrl: ""
+  # password: email and password accounts. The first account becomes the
+  # administrator, so create it before exposing OpenSEO (see the README).
+  # local_noauth: no sign-in, every visitor is the administrator.
+  authMode: password
+  # The chart refuses local_noauth together with the ingress, the httpRoute or a
+  # service.type other than ClusterIP. Set to true only if something in front of
+  # OpenSEO, such as an authenticating proxy, already controls who gets in.
+  allowPublicNoAuth: false
+  # Other OpenSEO settings that are not secret, by variable name, with numbers
+  # in quotes: SERP_PROVIDER, AI_VISIBILITY_PROVIDER, OPENROUTER_BASE_URL,
+  # OPENROUTER_MODEL and AGENT_MODEL, e.g.
+  # env:
+  #   SERP_PROVIDER: cloro
+  env: {}
+
+credentials:
+  # PREFERRED: name of a pre-existing Secret with the keys
+  #   BETTER_AUTH_SECRET     at least 32 characters. Signs the sessions and
+  #                          encrypts the stored Google tokens: keep it
+  #   AWS_ACCESS_KEY_ID      object storage user. The bundled RustFS uses it
+  #   AWS_SECRET_ACCESS_KEY  as its own, an external store must know it
+  # and, optionally, the keys of the providers you use: GOOGLE_CLIENT_ID and
+  # GOOGLE_CLIENT_SECRET, DATAFORSEO_API_KEY, TREG_API_TOKEN, CLORO_API_KEY,
+  # CONTEXT_API_KEY, OPENROUTER_API_KEY, GOOGLE_MAPS_API_KEY,
+  # CRAWLER_ACCESS_SECRET.
+  # Create it with:
+  #   kubectl create secret generic open-seo-credentials \
+  #     --from-literal=BETTER_AUTH_SECRET="$(openssl rand -hex 32)" \
+  #     --from-literal=AWS_ACCESS_KEY_ID=openseo \
+  #     --from-literal=AWS_SECRET_ACCESS_KEY="$(openssl rand -hex 32)"
+  # Restart both workloads after changing it.
+  existingSecret: ""
+  # Alternative: pass the values directly and let the chart create the Secret.
+  # Convenient for a quick start, but they end up in your values and in the
+  # Helm history. Avoid in GitOps repositories.
+  betterAuthSecret: ""
+  accessKeyId: openseo
+  secretAccessKey: ""
+  # Optional provider keys, by variable name, e.g.
+  # providerKeys:
+  #   DATAFORSEO_API_KEY: <key>
+  providerKeys: {}
+
+# Where OpenSEO keeps everything: accounts, projects, reports and the deployed
+# code, which includes the credentials in clear text. Keep the bucket private.
+objectStorage:
+  # Bucket used only by this installation. The bundled RustFS creates it; in an
+  # external store it must exist
+  bucket: openseo
+  # Storage region
+  region: us-east-1
+  # Endpoint of an external S3-compatible store, used in place of the bundled
+  # RustFS (set rustfs.enabled to false), e.g.
+  # https://s3.us-east-1.amazonaws.com. The store must support conditional
+  # writes: Amazon S3, Cloudflare R2 and Tigris do; Backblaze B2, Hetzner and
+  # DigitalOcean Spaces do not.
+  endpointUrl: ""
+
+# celld, the process that runs OpenSEO
+runtime:
+  # Settings of celld, by variable name, with numbers in quotes. Keep
+  # CELLD_MAX_RSS_MB below the memory limit, and change them together.
+  env:
+    CELLD_MAX_RSS_MB: "1536"
+    CELLD_MAX_RESIDENT_CELLS: "64"
+    CELLD_V8_HEAP_LIMIT_MB: "256"
+    CELLD_MAX_REQUEST_BODY_BYTES: "33554432"
+    # The files that celld caches on disk count as memory of the container. Near
+    # the limit, it stops starting new work, such as site audits. Its default
+    # for this cache, 2 GiB, is the whole memory limit.
+    CELLD_LOCAL_CACHE_MAX_BYTES: "536870912"
+    RUST_LOG: warn,cell_console=info
+  # Do not turn this into an HTTP probe: before the first deployment, celld
+  # accepts connections but answers no request, and init, which deploys, only
+  # starts after this probe passes. It allows one hour because the container
+  # also waits here for a storage that is down, and a restart would not help.
+  startupProbe:
+    tcpSocket:
+      port: runtime
+    periodSeconds: 2
+    failureThreshold: 1800
+  # Restarts celld only if it stops answering for five minutes. Any answer
+  # counts, even a 503: celld exits by itself when it cannot recover.
+  livenessProbe:
+    exec:
+      command:
+        - curl
+        - -s
+        - -o
+        - /dev/null
+        - --max-time
+        - "10"
+        - http://127.0.0.1:8080/.well-known/celld/health
+    periodSeconds: 30
+    timeoutSeconds: 15
+    failureThreshold: 10
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      memory: 2Gi
+
+# Init containers that prepare the configuration, deploy the app into the
+# runtime and run the database migrations at each start
+init:
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+
+# Proxy for the site audits. It refuses private and internal addresses
+crawlGateway:
+  startupProbe:
+    tcpSocket:
+      port: crawl-gateway
+    periodSeconds: 1
+    failureThreshold: 60
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+# nginx, the only entry point. Uses the configuration shipped in the image
+web:
+  image:
+    # Image repository
+    repository: docker.io/library/nginx
+    # Image pull policy
+    pullPolicy: IfNotPresent
+    # Image tag
+    tag: 1.30.7-alpine
+    # Optional digest (sha256:...). It wins over the tag, so change both together
+    digest: ""
+  # Address ranges of the proxies in front of OpenSEO, such as the pods of the
+  # ingress controller, e.g. [10.0.0.0/8]. The visitor address comes from
+  # realIpHeader only when the request arrives from one of them. When empty, all
+  # the visitors look like the ingress controller and share the same limit of
+  # sign-in attempts.
+  trustedProxies: []
+  # Header with the visitor address
+  realIpHeader: X-Forwarded-For
+  livenessProbe:
+    tcpSocket:
+      port: http
+    periodSeconds: 30
+    timeoutSeconds: 5
+    failureThreshold: 5
+  # Goes through nginx, celld and the app
+  readinessProbe:
+    httpGet:
+      path: /api/health
+      port: http
+    periodSeconds: 10
+    timeoutSeconds: 10
+    failureThreshold: 3
+  # Merged over securityContext. 101 is the nginx user of the image
+  securityContext:
+    runAsUser: 101
+    runAsGroup: 101
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 256Mi
+
+# Bundled S3-compatible storage, the same one the official Compose file uses.
+# It runs on a single volume without redundancy: back it up.
+rustfs:
+  # Set to false to use objectStorage.endpointUrl
+  enabled: true
+  image:
+    # Image repository
+    repository: docker.io/rustfs/rustfs
+    # Image pull policy
+    pullPolicy: IfNotPresent
+    # Image tag. OpenSEO is tested with this one
+    tag: 1.0.3
+    # Optional digest (sha256:...). It wins over the tag, so change both together
+    digest: ""
+  # Settings of RustFS, by variable name, with numbers in quotes
+  env:
+    # Exactly "false" is what turns the update check off
+    RUSTFS_CHECK_UPDATE: "false"
+    RUSTFS_CONSOLE_ENABLE: "false"
+    # Without a CPU limit, RustFS sizes its thread pools for the whole node
+    RUSTFS_OVERRIDE_CPU_CORES: "2"
+  # Kubernetes does not accept changes to these settings after the installation.
+  # See "Upgrading" in the README to grow the volume.
+  persistence:
+    # Use an existing PersistentVolumeClaim, e.g. one restored from a backup
+    existingClaim: ""
+    # Size of the volume
+    size: 10Gi
+    # Storage class. Empty uses the default of the cluster. It must be block
+    # storage: RustFS does not support NFS or similar
+    storageClass: ""
+    # Access modes of the volume
+    accessModes:
+      - ReadWriteOnce
+    # Annotations for the claim. With Argo CD, this one protects the volume if
+    # the storage is ever turned off:
+    #   argocd.argoproj.io/sync-options: Prune=false,Delete=false
+    annotations: {}
+  # RustFS usually gives up by itself after 120 seconds, with the reason in the
+  # log. This probe restarts it after 180 seconds in the other cases.
+  startupProbe:
+    httpGet:
+      path: /health/ready
+      port: s3
+    periodSeconds: 2
+    timeoutSeconds: 5
+    failureThreshold: 90
+  livenessProbe:
+    httpGet:
+      path: /health
+      port: s3
+    periodSeconds: 30
+    timeoutSeconds: 10
+    failureThreshold: 5
+  readinessProbe:
+    httpGet:
+      path: /health/ready
+      port: s3
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      memory: 2Gi
+  # Annotations for the storage pod
+  podAnnotations: {}
+  # Labels for the storage pod
+  podLabels: {}
+  # Security context for the storage pod. 10001 is the user of the image
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    fsGroup: 10001
+    fsGroupChangePolicy: OnRootMismatch
+    seccompProfile:
+      type: RuntimeDefault
+  # Time for RustFS to finish the requests in progress when it stops
+  terminationGracePeriodSeconds: 60
+  # Priority class for the storage pod
+  priorityClassName: ""
+  # Node selector for the storage pod
+  nodeSelector: {}
+  # Tolerations for the storage pod
+  tolerations: []
+  # Affinity rules for the storage pod
+  affinity: {}
+
+service:
+  # Type of service
+  type: ClusterIP
+  # Port for the service
+  port: 80
+  # Annotations for the service
+  annotations: {}
+
+# Create the administrator account before enabling the ingress or the httpRoute:
+# until an account exists, the first visitor can take that role. Set the proxy to
+# accept 20 MB bodies and to wait up to 3600 seconds for an answer, without
+# buffering, as OpenSEO does in its own nginx.
+ingress:
+  # Enable ingress
+  enabled: false
+  # Ingress class name
+  className: ""
+  # Annotations for the ingress, e.g. for ingress-nginx
+  # annotations:
+  #   nginx.ingress.kubernetes.io/proxy-body-size: 20m
+  #   nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+  #   nginx.ingress.kubernetes.io/proxy-buffering: "off"
+  annotations: {}
+  # Hostname for the ingress
+  hostname: ""
+  # TLS configuration, e.g.
+  # tls:
+  #   - hosts: [seo.example.com]
+  #     secretName: open-seo-tls
+  tls: []
+
+# Gateway API alternative to the ingress (requires the HTTPRoute CRDs and an
+# existing Gateway).
+httpRoute:
+  # Enable HTTPRoute
+  enabled: false
+  # Annotations for the HTTPRoute
+  annotations: {}
+  # Gateways to attach to, e.g.
+  # parentRefs:
+  #   - name: eg
+  #     namespace: envoy-gateway-system
+  parentRefs: []
+  # Hostnames matched by the route, e.g. [seo.example.com]
+  hostnames: []
+  # Timeouts of the route, if the Gateway supports them. Envoy cuts requests at
+  # 15 seconds by default, too short for the AI chat and some SEO queries, e.g.
+  # timeouts:
+  #   request: 3600s
+  timeouts: {}
+
+networkPolicy:
+  # Accept connections only on the web port of the app and, in the storage, only
+  # from the app. Needs a network plugin that enforces NetworkPolicy
+  enabled: true
+  # Who can reach the web port, as a list of NetworkPolicy peers. Empty allows any
+  webFrom: []
+  # Who else can reach the storage, e.g. a backup job
+  storageFrom: []
+
+serviceAccount:
+  # Create a service account. No pod uses its token
+  create: true
+  # Annotations for the service account
+  annotations: {}
+  # Name of the service account. Defaults to the fullname
+  name: ""
+
+# Annotations for the app pod
+podAnnotations: {}
+
+# Labels for the app pod
+podLabels: {}
+
+# Security context for the app pod. 1000 is the user of the OpenSEO image
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+  # Lets nginx listen on port 80 without being root. It is a safe sysctl,
+  # allowed by the restricted Pod Security Standard
+  sysctls:
+    - name: net.ipv4.ip_unprivileged_port_start
+      value: "80"
+
+# Security context for all the containers of the chart
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+# Time to stop the app pod: up to 10 seconds for nginx, then up to 40 for celld
+terminationGracePeriodSeconds: 75
+
+# DNS options for the app pod. With ndots 1, the names of the sites under audit
+# are looked up directly, and not first in every search domain of the cluster.
+dnsConfig:
+  options:
+    - name: ndots
+      value: "1"
+
+# Priority class for the app pod
+priorityClassName: ""
+
+# Node selector for the app pod
+nodeSelector: {}
+
+# Tolerations for the app pod
+tolerations: []
+
+# Affinity rules for the app pod
+affinity: {}

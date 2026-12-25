@@ -1,0 +1,40 @@
+OpenSEO {{ .Values.image.tag | default .Chart.AppVersion }} installed as release {{ .Release.Name }} in namespace {{ .Release.Namespace }}.
+
+{{- $name := include "open-seo.fullname" . }}
+{{- $url := include "open-seo.baseUrl" . }}
+
+1. Wait for it to start. It can take a few minutes the first time.
+     kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ $name }} --timeout=10m
+   If it does not get ready, read these logs:
+     kubectl -n {{ .Release.Namespace }} logs deploy/{{ $name }} -c prepare
+     kubectl -n {{ .Release.Namespace }} logs deploy/{{ $name }} -c init
+     kubectl -n {{ .Release.Namespace }} logs deploy/{{ $name }} -c runtime
+{{- if eq .Values.config.authMode "password" }}
+
+2. Create the administrator now, if there is no account yet. Until then, the first visitor
+   can take that role. This command waits for you to type the password.
+     read -rs PASSWORD && printf '%s' "$PASSWORD" | kubectl -n {{ .Release.Namespace }} exec -i deploy/{{ $name }} -c runtime -- \
+       node /opt/standalone/admin.mjs create-user you@example.com "Your Name"
+{{- else }}
+
+2. Sign-in is off (config.authMode=local_noauth): whoever reaches OpenSEO is its administrator.
+{{- end }}
+
+3. Open {{ $url }}
+{{- if hasPrefix "http://" $url }}
+     kubectl -n {{ .Release.Namespace }} port-forward svc/{{ $name }} {{ regexFind ":[0-9]+$" $url | trimPrefix ":" | default "80" }}:{{ .Values.service.port }}
+{{- end }}
+{{- if eq .Values.config.authMode "password" }}
+   Sign-in works only through this exact address.
+{{- if and (or .Values.ingress.enabled .Values.httpRoute.enabled) (not .Values.web.trustedProxies) }}
+
+   web.trustedProxies is empty: all the visitors look like one, and share the same limit of
+   sign-in attempts. Set it to the addresses of your ingress controller or gateway.
+{{- end }}
+{{- end }}
+
+{{- if .Values.rustfs.enabled }}
+
+4. Back up both the volume of statefulset/{{ include "open-seo.storageName" . }} and the Secret
+   {{ include "open-seo.credentialsSecretName" . }}. All the data is there, without redundancy.
+{{- end }}
