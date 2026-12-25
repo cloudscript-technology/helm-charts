@@ -144,7 +144,7 @@ The backup is the storage volume plus the credentials Secret. Keep both private:
 To restore:
 
 1. Create a claim from the snapshot.
-2. Install with the same credentials, with `rustfs.persistence.existingClaim` set to the name of that claim, and without exposing it yet. In a release that already exists, first delete the StatefulSet `open-seo-storage`: Kubernetes does not accept this change in place.
+2. Install with the same credentials, with `rustfs.persistence.existingClaim` set to the name of that claim, and without exposing it yet. In a release that already exists, stop the app and delete the StatefulSet `open-seo-storage` first: Kubernetes does not accept this change in place. The old claim stays. With Argo CD, change Git before you delete it, or it may come back as it was.
 3. Check that the accounts are there:
 
    ```bash
@@ -193,7 +193,7 @@ kubectl -n open-seo logs statefulset/open-seo-storage
 - `Waiting for the object storage` in `runtime`: the storage pod is not ready, or the external endpoint cannot be reached.
 - `NoSuchBucket` in `runtime`: the external bucket does not exist.
 - `409 Conflict` in `init`, right after a restart: normal. The previous runtime still holds the data for a few seconds, and `init` tries again.
-- `shedding on the absolute memory cap` in `runtime`: it is close to its memory limit and does not start new work, such as site audits. Increase `runtime.resources.limits.memory` and, in the same proportion, `CELLD_MAX_RSS_MB` in `runtime.env` (a string: use quotes, or `--set-string`).
+- A site audit that does not start: `runtime` may be short of memory. Near its limit it takes no new work, and the log does not always say so (`shedding on the absolute memory cap`). Increase `runtime.resources.limits.memory` and, in the same proportion, `CELLD_MAX_RSS_MB` in `runtime.env` (a string: use quotes, or `--set-string`).
 - `/api/health` answers `200` even with a problem. The `status` field in the body tells if everything is fine.
 
 ## Values

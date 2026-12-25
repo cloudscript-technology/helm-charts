@@ -7,7 +7,8 @@ version: 0.1.0
 #   deploy/standalone/compose.yaml        images and CELLD_ settings, in values.yaml
 #   deploy/standalone/run.sh              start command, in templates/deployment.yaml
 #   scripts/celld/runtime/configure.mjs   names of the secrets, in files/prepare.mjs
-# Then change appVersion, and also icon, changes and images below.
+# Then change appVersion, and the changes and images annotations below. The
+# defaults of values.yaml are also in values.schema.json and in the README.
 appVersion: "0.1.37"
 # Native sidecar containers are on by default since Kubernetes 1.29.
 kubeVersion: ">= 1.29.0-0"
