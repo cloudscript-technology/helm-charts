@@ -1,0 +1,22 @@
+{{- if .Values.rustfs.enabled -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "open-seo.storageName" . }}
+  labels:
+    {{- include "open-seo.labels" . | nindent 4 }}
+    app.kubernetes.io/component: storage
+spec:
+  type: ClusterIP
+  # There is a single storage pod. Taking it out of the Service on a slow probe
+  # would make the runtime lose its lease and restart, and help nobody.
+  publishNotReadyAddresses: true
+  ports:
+    - name: s3
+      port: 9000
+      targetPort: s3
+      protocol: TCP
+  selector:
+    {{- include "open-seo.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: storage
+{{- end }}

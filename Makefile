@@ -30,7 +30,7 @@ endif
 # Lint all charts
 lint-all:
 	@echo "Linting all charts..."
-	@for chart in agent-script deploy-apps dumpscript k8s-monitoring-app; do \
+	@for chart in deploy-apps dumpscript k8s-monitoring-app open-seo opsscript-agent; do \
 		echo ""; \
 		echo "==> Linting $$chart..."; \
 		helm lint ./$$chart || exit 1; \
@@ -44,15 +44,15 @@ ifndef CHART
 	$(error CHART is not set. Usage: make test CHART=chart-name)
 endif
 	@echo "Testing template rendering for $(CHART)..."
-	@helm template test ./$(CHART) --debug
+	@helm template test ./$(CHART) $(addprefix -f ,$(wildcard $(CHART)/ci/test-values.yaml)) --debug
 
 # Test all charts
 test-all:
 	@echo "Testing all charts..."
-	@for chart in agent-script deploy-apps dumpscript k8s-monitoring-app; do \
+	@for chart in deploy-apps dumpscript k8s-monitoring-app open-seo opsscript-agent; do \
 		echo ""; \
 		echo "==> Testing $$chart..."; \
-		helm template test ./$$chart --debug > /dev/null || exit 1; \
+		$(MAKE) --no-print-directory test CHART=$$chart > /dev/null || exit 1; \
 	done
 	@echo ""
 	@echo "✓ All charts render successfully!"
@@ -78,7 +78,7 @@ endif
 list-charts:
 	@echo "Available charts:"
 	@echo ""
-	@for chart in agent-script deploy-apps dumpscript k8s-monitoring-app; do \
+	@for chart in deploy-apps dumpscript k8s-monitoring-app open-seo opsscript-agent; do \
 		if [ -f "./$$chart/Chart.yaml" ]; then \
 			version=$$(grep '^version:' "./$$chart/Chart.yaml" | awk '{print $$2}'); \
 			description=$$(grep '^description:' "./$$chart/Chart.yaml" | cut -d':' -f2- | sed 's/^[[:space:]]*//'); \

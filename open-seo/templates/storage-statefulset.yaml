@@ -1,0 +1,144 @@
+{{- if .Values.rustfs.enabled -}}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "open-seo.storageName" . }}
+  labels:
+    {{- include "open-seo.labels" . | nindent 4 }}
+    app.kubernetes.io/component: storage
+spec:
+  serviceName: {{ include "open-seo.storageName" . }}
+  replicas: 1
+  # With the default, OrderedReady, a pod that never gets ready, for example
+  # because of a wrong image tag, also blocks the update that fixes it.
+  podManagementPolicy: Parallel
+  selector:
+    matchLabels:
+      {{- include "open-seo.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: storage
+  template:
+    metadata:
+      {{- if or (not .Values.credentials.existingSecret) .Values.rustfs.podAnnotations }}
+      annotations:
+        {{- if not .Values.credentials.existingSecret }}
+        {{- /* With the long secret too, or a weak password could be guessed from the hash. */}}
+        checksum/credentials: {{ printf "%s:%s:%s" .Values.credentials.accessKeyId .Values.credentials.secretAccessKey .Values.credentials.betterAuthSecret | sha256sum }}
+        {{- end }}
+        {{- with .Values.rustfs.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- end }}
+      labels:
+        {{- include "open-seo.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: storage
+        {{- with .Values.rustfs.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "open-seo.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: {{ .Values.rustfs.terminationGracePeriodSeconds }}
+      {{- with .Values.rustfs.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.rustfs.podSecurityContext | nindent 8 }}
+      containers:
+        - name: storage
+          image: {{ include "open-seo.image" .Values.rustfs.image | quote }}
+          imagePullPolicy: {{ .Values.rustfs.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          env:
+            - name: RUSTFS_VOLUMES
+              value: /data
+            # Empty means stdout. The default is a directory outside the volume,
+            # which the read-only root filesystem refuses.
+            - name: RUSTFS_OBS_LOG_DIRECTORY
+              value: ""
+            - name: RUSTFS_REGION
+              value: {{ .Values.objectStorage.region | quote }}
+            - name: RUSTFS_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "open-seo.credentialsSecretName" . }}
+                  key: AWS_ACCESS_KEY_ID
+            - name: RUSTFS_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "open-seo.credentialsSecretName" . }}
+                  key: AWS_SECRET_ACCESS_KEY
+            {{- range $name, $value := .Values.rustfs.env }}
+            - name: {{ $name }}
+              value: {{ $value | quote }}
+            {{- end }}
+          ports:
+            - name: s3
+              containerPort: 9000
+              protocol: TCP
+          {{- with .Values.rustfs.startupProbe }}
+          startupProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.rustfs.livenessProbe }}
+          livenessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.rustfs.readinessProbe }}
+          readinessProbe:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.rustfs.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            # RustFS refuses to start with another mount below this path.
+            - name: data
+              mountPath: /data
+      {{- with .Values.rustfs.persistence.existingClaim }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ . }}
+      {{- end }}
+      {{- with .Values.rustfs.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.rustfs.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.rustfs.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  {{- if not .Values.rustfs.persistence.existingClaim }}
+  # Kubernetes keeps this claim when the release is uninstalled. It does not
+  # accept changes here either, so nothing in it may follow the chart version.
+  volumeClaimTemplates:
+    - apiVersion: v1
+      kind: PersistentVolumeClaim
+      metadata:
+        name: data
+        {{- with .Values.rustfs.persistence.annotations }}
+        annotations:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+      spec:
+        accessModes:
+          {{- toYaml .Values.rustfs.persistence.accessModes | nindent 10 }}
+        {{- with .Values.rustfs.persistence.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.rustfs.persistence.size }}
+  {{- end }}
+{{- end }}

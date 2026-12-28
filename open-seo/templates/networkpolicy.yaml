@@ -1,0 +1,62 @@
+{{- if .Values.networkPolicy.enabled }}
+# The runtime and crawl-gateway listen on every interface of the pod. Without
+# this policy, other pods could reach them directly and skip nginx.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "open-seo.fullname" . }}
+  labels:
+    {{- include "open-seo.labels" . | nindent 4 }}
+    app.kubernetes.io/component: app
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "open-seo.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: app
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - port: http
+          protocol: TCP
+      {{- with .Values.networkPolicy.webFrom }}
+      from:
+        {{- toYaml . | nindent 8 }}
+        # The pod of helm test
+        - podSelector:
+            matchLabels:
+              {{- include "open-seo.selectorLabels" $ | nindent 14 }}
+              app.kubernetes.io/component: test
+      {{- end }}
+{{- if .Values.rustfs.enabled }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "open-seo.storageName" . }}
+  labels:
+    {{- include "open-seo.labels" . | nindent 4 }}
+    app.kubernetes.io/component: storage
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "open-seo.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: storage
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - ports:
+        - port: s3
+          protocol: TCP
+      from:
+        - podSelector:
+            matchLabels:
+              {{- include "open-seo.selectorLabels" . | nindent 14 }}
+              app.kubernetes.io/component: app
+        {{- with .Values.networkPolicy.storageFrom }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+  egress: []
+{{- end }}
+{{- end }}

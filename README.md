@@ -14,6 +14,7 @@ Welcome to the official **Cloudscript** Helm Charts repository! This repository 
 | [deploy-apps](./deploy-apps) | Multi-app deployment (Deployment, StatefulSet, CronJob, Job) with External Secrets support | 0.1.0 | 1.0.0 |
 | [dumpscript](./dumpscript) | Database backup automation with multiple schedulers | See Chart.yaml | See Chart.yaml |
 | [k8s-monitoring-app](./k8s-monitoring-app) | Kubernetes cluster monitoring application | See Chart.yaml | See Chart.yaml |
+| [open-seo](./open-seo) | OpenSEO, open source SEO platform (community chart) | See Chart.yaml | See Chart.yaml |
 
 ## 🚀 Quick Start
 
@@ -96,7 +97,7 @@ helm uninstall my-release
 
 ## 📋 Requirements
 
-- **Kubernetes:** >= 1.27.0
+- **Kubernetes:** >= 1.27.0 (open-seo: >= 1.29.0)
 - **Helm:** >= 3.0
 
 ### Optional Dependencies
@@ -120,6 +121,7 @@ Some charts may require:
 ├── deploy-apps/            # Chart: Multi-app deployment
 ├── dumpscript/             # Chart: Database backups
 ├── k8s-monitoring-app/     # Chart: K8s monitoring
+├── open-seo/               # Chart: OpenSEO platform
 ├── CONTRIBUTING.md         # Contribution guidelines
 └── README.md              # This file
 ```
@@ -265,6 +267,7 @@ Each chart has its own detailed README:
 - [deploy-apps/README.md](./deploy-apps/README.md)
 - [dumpscript/README.md](./dumpscript/README.md)
 - [k8s-monitoring-app/README.md](./k8s-monitoring-app/README.md)
+- [open-seo/README.md](./open-seo/README.md)
 
 ## 🔗 Useful Links
 

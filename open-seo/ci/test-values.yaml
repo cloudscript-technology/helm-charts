@@ -1,0 +1,7 @@
+# Values used by chart-testing in CI. Dummy credentials only.
+credentials:
+  betterAuthSecret: ci-test-only-ci-test-only-ci-test-only
+  secretAccessKey: ci-test-only
+rustfs:
+  persistence:
+    size: 1Gi

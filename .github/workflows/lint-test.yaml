@@ -6,6 +6,7 @@ on:
       - "deploy-apps/**"
       - "dumpscript/**"
       - "k8s-monitoring-app/**"
+      - "open-seo/**"
       - "opsscript-agent/**"
       - ".github/workflows/lint-test.yaml"
       - ".github/scripts/check-artifacthub-metadata.sh"
@@ -17,6 +18,7 @@ on:
       - "deploy-apps/**"
       - "dumpscript/**"
       - "k8s-monitoring-app/**"
+      - "open-seo/**"
       - "opsscript-agent/**"
 
 jobs:
